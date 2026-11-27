@@ -25,6 +25,9 @@ race-energy-orchestrator = "race_energy_orchestrator.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+race_energy_orchestrator = ["data/*.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

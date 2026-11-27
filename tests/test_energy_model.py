@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pandas as pd
 
 from race_energy_orchestrator.cli import main
@@ -12,9 +14,17 @@ from race_energy_orchestrator.model import simulate_strategy
 from race_energy_orchestrator.segmentation import add_track_features
 from race_energy_orchestrator.scenarios import compare_scenarios
 from race_energy_orchestrator.stint import build_stint_plan
-from race_energy_orchestrator import api
+from race_energy_orchestrator import api, calendar
 from race_energy_orchestrator.api import app
 from fastapi.testclient import TestClient
+
+
+def _freeze_calendar(monkeypatch) -> None:
+    monkeypatch.setattr(
+        calendar,
+        "now_utc",
+        lambda: datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc),
+    )
 
 
 def _synthetic_featured(config: EnergyConfig | None = None) -> pd.DataFrame:
@@ -176,9 +186,14 @@ def test_stint_plan_builds_bounded_five_lap_energy_budget() -> None:
 
 def test_fastapi_decision_contract(monkeypatch) -> None:
     def synthetic_test_loader(year, event, session_name, driver, cache_dir, synthetic_only=False, allow_synthetic_fallback=True):
-        return generate_synthetic_lap(track=event, year=year, session_name=session_name, driver=driver)
+        try:
+            track = calendar.resolve_event(event).key
+        except calendar.CalendarError:
+            track = event
+        return generate_synthetic_lap(track=track, year=year, session_name=session_name, driver=driver)
 
     monkeypatch.setattr(api, "load_lap_data", synthetic_test_loader)
+    _freeze_calendar(monkeypatch)
     api._session.cache_clear()
     client = TestClient(app)
 
@@ -219,12 +234,24 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
     assert "Suzuka" in selected.json()["source_detail"]
     assert options.status_code == 200
     assert options.json()["years"] == [2026]
-    assert len(options.json()["events"]) == 24
-    assert "Suzuka" in {event["event"] for event in options.json()["events"]}
+    event_keys = {event["event"] for event in options.json()["events"]}
+    assert len(options.json()["events"]) == 23
+    assert "Suzuka" in event_keys
+    assert "Sepang" in event_keys
+    assert "Sakhir" not in event_keys
+    assert "Jeddah" not in event_keys
+    assert {"FP1", "FP2", "FP3", "Q", "R", "S", "SQ"} == set(options.json()["sessions"])
     yas_option = next(event for event in options.json()["events"] if event["event"] == "Yas Marina")
     assert yas_option["data_available"] is False
     assert client.get("/api/session", params={"year": 2026, "event": "Yas Marina"}).status_code == 409
     assert client.get("/api/session", params={"year": 2025}).status_code == 422
+    # The 2026 Bahrain GP was relocated to Sepang. The old Sakhir query must
+    # resolve to the real event, never to a fuzzy-matched different race.
+    sakhir_alias = client.get("/api/session", params={"year": 2026, "event": "Sakhir"})
+    assert sakhir_alias.status_code == 200
+    assert sakhir_alias.json()["event"] == "Sepang"
+    assert sakhir_alias.json()["round_number"] == 16
+    assert client.get("/api/session", params={"year": 2026, "event": "Jeddah"}).status_code == 404
     assert trace.status_code == 200
     assert len(trace.json()["predictive_mpc"]) > 100
     assert selected_trace.status_code == 200
@@ -255,6 +282,7 @@ def test_fastapi_never_returns_synthetic_fallback(monkeypatch) -> None:
         raise FastF1DataUnavailable("test: no FastF1 data")
 
     monkeypatch.setattr(api, "load_lap_data", unavailable_loader)
+    _freeze_calendar(monkeypatch)
     api._session.cache_clear()
     response = TestClient(app).get("/api/session", params={"year": 2026, "event": "Suzuka"})
 

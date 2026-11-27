@@ -109,7 +109,7 @@ The defaults below describe the project's **2026-style simulation profile**, rat
 
 ## Data and Model Boundaries
 
-The live API is scoped to **2026**, with 24 configured venues and `Q`, `R`, `FP1`, `FP2`, and `FP3` session choices. It requests real FastF1 lap telemetry and does not silently substitute synthetic laps. A configured future event returns `409`; unavailable FastF1 telemetry returns `503`. Passing the event-date check does not guarantee FastF1 has published the requested session.
+The live API is scoped to **2026**, with 23 configured venues from the FastF1 event schedule and `Q`, `R`, `FP1`, `FP2`, `FP3`, `S`, and `SQ` session choices where the event supports them. It requests real FastF1 lap telemetry and does not silently substitute synthetic laps. A future session returns `409`; unavailable FastF1 telemetry returns `503`. Passing the session-start check does not guarantee FastF1 has published the requested session. The calendar is generated from FastF1 and stored in [`data/2026_calendar.json`](src/race_energy_orchestrator/data/2026_calendar.json); regenerate it with `python scripts/update-calendar.py`. The old `Sakhir` query is retained as a legacy alias for the 2026 Bahrain GP at Sepang.
 
 | Signal | Basis | Interpretation |
 | --- | --- | --- |

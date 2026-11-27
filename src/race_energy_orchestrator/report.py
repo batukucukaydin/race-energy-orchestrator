@@ -9,7 +9,8 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .config import EnergyConfig, F1_2026_EVENTS, MODEL_COLUMNS, REQUIRED_INPUT_COLUMNS, SUPPORTED_YEAR, event_data_available
+from . import calendar
+from .config import EnergyConfig, MODEL_COLUMNS, REQUIRED_INPUT_COLUMNS, SUPPORTED_YEAR
 from .data import LapData
 from .live import build_live_decision_feed
 from .stint import build_stint_plan
@@ -687,7 +688,7 @@ def render_report(
         <form class="selection-bar" id="reo-selection-form">
           <label><span data-i18n="yearLabel">Yıl</span><select id="reo-year-select"><option value="2026">2026</option></select></label>
           <label><span data-i18n="eventSelectLabel">Yarış / Pist</span><select id="reo-event-select">{event_options}</select></label>
-          <label><span data-i18n="sessionSelectLabel">Oturum</span><select id="reo-session-select"><option value="Q">Qualifying</option><option value="R">Race</option><option value="FP1">FP1</option><option value="FP2">FP2</option><option value="FP3">FP3</option></select></label>
+          <label><span data-i18n="sessionSelectLabel">Oturum</span><select id="reo-session-select"><option value="Q">Qualifying</option><option value="R">Race</option><option value="FP1">FP1</option><option value="FP2">FP2</option><option value="FP3">FP3</option><option value="S">Sprint</option><option value="SQ">Sprint Qualifying</option></select></label>
           <label><span data-i18n="driverSelectLabel">Sürücü</span><select id="reo-driver-select"><option value="LEC">LEC</option><option value="VER">VER</option><option value="NOR">NOR</option><option value="HAM">HAM</option></select></label>
           <button type="submit" data-i18n="loadData">Veriyi Yükle</button>
         </form>
@@ -1141,10 +1142,23 @@ def _build_strategy_figure(
 
 
 def _event_options(selected_event: str) -> str:
-    return "".join(
-        f'<option value="{escape(event)}"{" selected" if event == selected_event else ""}{" disabled" if not event_data_available(event) else ""}>{escape(label if event_data_available(event) else f"{label} · Veri bekleniyor")}</option>'
-        for event, label in F1_2026_EVENTS
-    )
+    try:
+        selected_key = calendar.resolve_event(selected_event).key
+    except calendar.CalendarError:
+        selected_key = selected_event
+
+    options: list[str] = []
+    for item in calendar.event_options():
+        event_key = str(item["event"])
+        label = str(item["label"])
+        available = bool(item["data_available"])
+        selected = " selected" if event_key == selected_key else ""
+        disabled = "" if available else " disabled"
+        text = label if available else f"{label} · Veri bekleniyor"
+        options.append(
+            f'<option value="{escape(event_key)}"{selected}{disabled}>{escape(text)}</option>'
+        )
+    return "".join(options)
 
 
 def _side_summary(lap_data: LapData, metrics: pd.DataFrame, predictive_trace: pd.DataFrame) -> str:

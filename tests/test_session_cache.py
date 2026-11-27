@@ -1,10 +1,11 @@
 from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import datetime, timezone
 from threading import Event, Lock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from race_energy_orchestrator import api, session_cache
+from race_energy_orchestrator import api, calendar, session_cache
 from race_energy_orchestrator.data import FastF1DataUnavailable
 from race_energy_orchestrator.session_cache import SessionCache
 
@@ -212,11 +213,16 @@ def test_api_unavailable_source_shares_cooldown_across_endpoints(monkeypatch):
         raise FastF1DataUnavailable("no telemetry")
 
     monkeypatch.setattr(api, "load_lap_data", unavailable_loader)
+    monkeypatch.setattr(
+        calendar,
+        "now_utc",
+        lambda: datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc),
+    )
     monkeypatch.setattr(api, "_SESSION_CACHE", SessionCache(cache_error=lambda error: getattr(error, "status_code", None) == 503))
     client = TestClient(api.app)
     for path in ["/api/session", "/api/metrics", "/api/decision", "/api/trace"]:
         response = client.get(path)
         assert response.status_code == 503
         assert response.headers["Retry-After"] == "30"
-        assert response.json()["detail"] == "no telemetry"
+        assert "no telemetry" in response.json()["detail"]
     assert calls == 1

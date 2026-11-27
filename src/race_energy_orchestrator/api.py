@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .config import EnergyConfig, F1_2026_EVENTS, F1_2026_RACE_END_DATES, SUPPORTED_YEAR, event_data_available
+from . import calendar
+from .config import EnergyConfig, SUPPORTED_YEAR
 from .data import FastF1DataUnavailable, load_lap_data
 from .live import build_live_decision_feed
 from .metrics import metrics_frame
@@ -30,7 +31,11 @@ class HealthResponse(BaseModel):
 class SessionResponse(BaseModel):
     year: int
     event: str
+    round_number: int
+    event_name: str
+    event_date: str
     session_name: str
+    session_start_utc: str
     driver: str
     circuit_label: str
     data_source: str
@@ -108,16 +113,6 @@ class StintPlanResponse(BaseModel):
     laps: list[StintLapResponse]
 
 
-TRACK_OPTIONS = [
-    {
-        "event": event,
-        "label": label,
-        "race_end_date": F1_2026_RACE_END_DATES[event].isoformat(),
-        "data_available": event_data_available(event),
-    }
-    for event, label in F1_2026_EVENTS
-]
-
 _SESSION_FAILURE_TTL_S = 30
 _SESSION_CACHE = SessionCache(
     failure_ttl_s=_SESSION_FAILURE_TTL_S,
@@ -161,15 +156,20 @@ def create_app() -> FastAPI:
         lap_data = session["lap_data"]
         frame = session["predictive"]
         config = session["config"]
+        event_info = session["event_info"]
         return SessionResponse(
             year=session["year"],
             event=session["event"],
+            round_number=event_info.round_number,
+            event_name=event_info.event_name,
+            event_date=event_info.event_date.isoformat(),
             session_name=session["session_name"],
+            session_start_utc=session["session_start_utc"],
             driver=session["driver"],
             circuit_label=session["circuit_label"],
             data_source=lap_data.source,
             source_detail=(
-                f"Deterministic {event}-like lap with public 2026-style ERS assumptions"
+                f"Deterministic {event_info.key}-like lap with public 2026-style ERS assumptions"
                 if lap_data.source == "Synthetic"
                 else lap_data.source_detail
             ),
@@ -198,7 +198,11 @@ def create_app() -> FastAPI:
 
     @app.get("/api/options")
     def options() -> dict[str, object]:
-        return {"years": [SUPPORTED_YEAR], "events": TRACK_OPTIONS, "sessions": ["Q", "R", "FP1", "FP2", "FP3"]}
+        return {
+            "years": [SUPPORTED_YEAR],
+            "events": calendar.event_options(),
+            "sessions": calendar.all_session_codes(),
+        }
 
     @app.get("/api/decision", response_model=DecisionResponse)
     def decision(
@@ -288,19 +292,44 @@ def create_app() -> FastAPI:
     return app
 
 
+def _resolve_selection(year: int, event: str, session_name: str) -> tuple[calendar.EventInfo, str]:
+    if year != SUPPORTED_YEAR:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Only the {SUPPORTED_YEAR} season is supported.",
+        )
+    try:
+        event_info = calendar.resolve_event(event)
+    except calendar.AmbiguousEvent as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except calendar.UnknownEvent as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    try:
+        session_code = calendar.resolve_session(event_info, session_name)
+    except calendar.UnknownSession as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return event_info, session_code
+
+
 def _build_session(year: int, event: str, session_name: str, driver: str) -> dict[str, object]:
-    if year == SUPPORTED_YEAR and event in F1_2026_RACE_END_DATES and not event_data_available(event):
-        race_end = F1_2026_RACE_END_DATES[event].isoformat()
+    event_info, session_code = _resolve_selection(year, event, session_name)
+    session_info = event_info.session(session_code)
+    if not session_info.available():
         raise HTTPException(
             status_code=409,
-            detail=f"{event} yarışı henüz tamamlanmadı ({race_end}); gerçek telemetry verisi henüz mevcut değil.",
+            detail=(
+                f"{event_info.label} {session_code} has not started yet "
+                f"({session_info.start_utc.isoformat()}); no telemetry is available."
+            ),
         )
+
     config = EnergyConfig()
     try:
         lap_data = load_lap_data(
             year=year,
-            event=event,
-            session_name=session_name,
+            event=event_info.round_number,
+            session_name=session_code,
             driver=driver,
             cache_dir="work/fastf1-cache",
             synthetic_only=False,
@@ -309,7 +338,7 @@ def _build_session(year: int, event: str, session_name: str, driver: str) -> dic
     except FastF1DataUnavailable as exc:
         raise HTTPException(
             status_code=503,
-            detail=str(exc),
+            detail=f"{event_info.label} {session_code}: {exc}",
             headers={"Retry-After": str(_SESSION_FAILURE_TTL_S)},
         ) from exc
     featured = add_track_features(lap_data.frame, config)
@@ -325,19 +354,22 @@ def _build_session(year: int, event: str, session_name: str, driver: str) -> dic
         "metrics": metrics,
         "feed": feed,
         "year": year,
-        "event": event,
-        "session_name": session_name,
+        "event": event_info.key,
+        "event_info": event_info,
+        "session_name": session_code,
+        "session_start_utc": session_info.start_utc.isoformat(),
         "driver": driver,
         "circuit_label": (
-            f"{event} telemetry"
+            f"{event_info.key} telemetry"
             if lap_data.source != "Synthetic"
-            else f"{event}-like synthetic proxy"
+            else f"{event_info.key}-like synthetic proxy"
         ),
     }
 
 
 def _session(year: int = SUPPORTED_YEAR, event: str = "Suzuka", session_name: str = "Q", driver: str = "LEC") -> dict[str, object]:
-    key = (year, event.strip(), session_name.strip().upper(), driver.strip().upper())
+    event_info, session_code = _resolve_selection(year, event, session_name)
+    key = (year, event_info.key, session_code, driver.strip().upper())
     return _SESSION_CACHE.get(key, lambda: _build_session(*key))
 
 

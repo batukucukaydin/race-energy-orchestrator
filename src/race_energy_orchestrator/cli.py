@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import calendar
 from .config import EnergyConfig, SUPPORTED_YEAR
 from .data import load_lap_data
 from .metrics import metrics_frame
@@ -53,6 +54,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config = _config_from_args(args)
 
+    try:
+        event_info = calendar.resolve_event(args.event)
+        session_code = calendar.resolve_session(event_info, args.session)
+    except calendar.CalendarError as exc:
+        print(f"Selection error: {exc}")
+        return 2
+
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     metrics_output = Path(args.metrics_output) if args.metrics_output else None
@@ -60,8 +68,8 @@ def main(argv: list[str] | None = None) -> int:
 
     lap_data = load_lap_data(
         year=args.year,
-        event=args.event,
-        session_name=args.session,
+        event=event_info.key if args.synthetic_only else event_info.round_number,
+        session_name=session_code,
         driver=args.driver,
         cache_dir=args.cache_dir,
         synthetic_only=args.synthetic_only,
@@ -97,8 +105,8 @@ def main(argv: list[str] | None = None) -> int:
         output_path,
         comparison,
         year=args.year,
-        event=args.event,
-        session_name=args.session,
+        event=event_info.key,
+        session_name=session_code,
         driver=args.driver,
         api_base=args.api_base,
     )

@@ -25,7 +25,7 @@ class FastF1DataUnavailable(RuntimeError):
 
 def load_lap_data(
     year: int,
-    event: str,
+    event: int | str,
     session_name: str,
     driver: str,
     cache_dir: str | Path,
@@ -33,9 +33,10 @@ def load_lap_data(
     allow_synthetic_fallback: bool = True,
 ) -> LapData:
     if synthetic_only:
+        track_label = event if isinstance(event, str) else f"round-{event}"
         return generate_synthetic_lap(
-            f"Synthetic {event}-like lap requested by CLI.",
-            track=event,
+            f"Synthetic {track_label}-like lap requested by CLI.",
+            track=track_label,
             year=year,
             session_name=session_name,
             driver=driver,
@@ -54,7 +55,7 @@ def load_lap_data(
 
 def _load_fastf1_lap(
     year: int,
-    event: str,
+    event: int | str,
     session_name: str,
     driver: str,
     cache_dir: str | Path,
@@ -74,7 +75,10 @@ def _load_fastf1_lap(
     lap = laps.pick_fastest()
     telemetry = lap.get_car_data().add_distance()
     frame = _normalise_fastf1_telemetry(telemetry)
-    detail = f"FastF1 {year} {event} {session_name}, driver {driver.upper()}, lap {int(lap['LapNumber'])}"
+    detail = (
+        f"FastF1 {year} {session.event.EventName} ({session.event.Location}) "
+        f"{session_name}, driver {driver.upper()}, lap {int(lap['LapNumber'])}"
+    )
     return LapData(frame=frame, source="FastF1", source_detail=detail)
 
 
@@ -125,7 +129,7 @@ def _clean_required_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 def generate_synthetic_lap(
     note: str | None = None,
-    track: str = "Monza",
+    track: str | int = "Monza",
     year: int = SUPPORTED_YEAR,
     session_name: str = "Q",
     driver: str = "LEC",
@@ -149,7 +153,8 @@ def generate_synthetic_lap(
         {"name": "Parabolica", "type": "fast_corner", "length": 445, "v0": 165, "v1": 255},
     ]
 
-    track_key = track.lower().replace("-", "").replace(" ", "")
+    track_label = str(track)
+    track_key = track_label.lower().replace("-", "").replace(" ", "")
     track_length_scale, track_speed_scale = {
         "melbourne": (0.99, 0.96),
         "shanghai": (1.08, 0.98),
@@ -213,7 +218,7 @@ def generate_synthetic_lap(
     return LapData(
         frame=frame,
         source="Synthetic",
-        source_detail=f"Deterministic {track}-like {session_name.upper()} lap for {driver.upper()} with public 2026-style ERS assumptions",
+        source_detail=f"Deterministic {track_label}-like {session_name.upper()} lap for {driver.upper()} with public 2026-style ERS assumptions",
         notes=notes,
     )
 
