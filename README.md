@@ -109,7 +109,7 @@ The Python backend owns telemetry loading, track features, strategy requests, ba
 
 The fixed map requests power according to the current segment, throttle, braking, and inferred aero state. The predictive strategy also examines upcoming long straights and reserves energy for future demand and the lap finish. On long straights, it spreads available energy over the remaining straight duration instead of requesting maximum power throughout.
 
-The controller currently uses **rule-based look-ahead budgeting**. Its internal identifier is `predictive_mpc`; it does not solve a numerical model predictive control optimization problem. The `/api/ablation` endpoint compares it with a fair fixed map that uses the same regen policy and with a finish-reserve-guarded fixed map, so the effect of look-ahead can be separated from the effect of a stronger energy guard.
+The controller currently uses **rule-based look-ahead budgeting**. Its internal identifier is `predictive_mpc`; it does not solve a numerical model predictive control optimization problem. The `/api/ablation` endpoint compares it with a fair fixed map that uses the same regen policy, a finish-reserve-guarded fixed map, and a perfect-foresight oracle that allocates energy to the highest-value samples. The oracle is a benchmark, not a deployable controller.
 
 The battery model limits actual deployment and regeneration according to available energy, capacity, efficiency, temperature, the 2026 deployment taper, and the per-lap recovery cap. The decision feed converts the resulting trace into four operator commands:
 
@@ -185,7 +185,7 @@ The cache is in memory and local to each server process. Restarting clears it; s
 | `/api/decisions` | Paginated decision records. |
 | `/api/explorer` | Detailed records for both strategies. |
 | `/api/scenarios` | Baseline, hot, low-SoC, and thermal-stress comparisons. |
-| `/api/ablation` | Legacy fixed, fair fixed, guarded fixed, and predictive strategy comparison. |
+| `/api/ablation` | Legacy fixed, fair fixed, guarded fixed, predictive, and perfect-foresight oracle comparison. |
 | `/api/stint-plan` | Projected energy plan for a configurable lap horizon. |
 | `/api/cache/stats` | Process-local session cache counters (hits, misses, loads, coalesced, evictions). |
 

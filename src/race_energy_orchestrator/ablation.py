@@ -5,6 +5,7 @@ import pandas as pd
 from .config import EnergyConfig
 from .metrics import metrics_frame
 from .model import SUPPORTED_STRATEGIES, simulate_strategy
+from .oracle import solve_oracle
 
 
 def compare_strategies(frame: pd.DataFrame, config: EnergyConfig) -> pd.DataFrame:
@@ -16,6 +17,15 @@ def compare_strategies(frame: pd.DataFrame, config: EnergyConfig) -> pd.DataFram
     """
 
     traces = [simulate_strategy(frame, config, strategy) for strategy in SUPPORTED_STRATEGIES]
+    oracle_deploy, oracle_regen = solve_oracle(frame, config)
+    traces.append(
+        simulate_strategy(
+            frame,
+            config,
+            "oracle",
+            requests=(oracle_deploy, oracle_regen),
+        )
+    )
     metrics = metrics_frame(traces, config)
 
     baseline = metrics.loc[metrics["strategy"] == "fixed_map"]

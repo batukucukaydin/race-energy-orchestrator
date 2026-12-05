@@ -21,8 +21,17 @@ SUPPORTED_STRATEGIES = (
 )
 
 
-def simulate_strategy(frame: pd.DataFrame, config: EnergyConfig, strategy: str) -> pd.DataFrame:
-    if strategy not in SUPPORTED_STRATEGIES:
+def simulate_strategy(
+    frame: pd.DataFrame,
+    config: EnergyConfig,
+    strategy: str,
+    *,
+    requests: tuple[np.ndarray, np.ndarray] | None = None,
+) -> pd.DataFrame:
+    if strategy == "oracle":
+        if requests is None:
+            raise ValueError("The oracle strategy requires precomputed requests.")
+    elif strategy not in SUPPORTED_STRATEGIES:
         raise ValueError(f"Unknown strategy {strategy!r}.")
 
     trace = frame.copy().reset_index(drop=True)
@@ -33,7 +42,11 @@ def simulate_strategy(frame: pd.DataFrame, config: EnergyConfig, strategy: str) 
     rows: list[dict[str, float | bool]] = []
     for idx, row in trace.iterrows():
         state = StrategyState(soc_mj=soc, battery_temp_c=temp_c)
-        if strategy == "fixed_map":
+        if strategy == "oracle":
+            assert requests is not None
+            requested_deploy_kw = float(requests[0][idx])
+            requested_regen_kw = float(requests[1][idx])
+        elif strategy == "fixed_map":
             requested_deploy_kw, requested_regen_kw = fixed_map_request(
                 row,
                 state,

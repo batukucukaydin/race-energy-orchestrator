@@ -248,9 +248,11 @@ def test_ablation_exposes_fair_baselines() -> None:
         "fixed_map_fair",
         "fixed_map_guarded",
         "predictive_mpc",
+        "oracle",
     }
     assert comparison.loc["fixed_map_fair", "total_regen_mj"] >= comparison.loc["fixed_map", "total_regen_mj"]
     assert comparison.loc["fixed_map_guarded", "end_soc_mj"] >= config.target_finish_soc_mj - 1e-6
+    assert comparison.loc["oracle", "lap_time_proxy_s"] <= comparison.drop("oracle")["lap_time_proxy_s"].min() + 1e-6
     assert "lap_gain_vs_fixed_s" in comparison.columns
     assert "clipping_reduction_vs_fixed_s" in comparison.columns
 
@@ -362,6 +364,7 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
         "fixed_map_fair",
         "fixed_map_guarded",
         "predictive_mpc",
+        "oracle",
     }
     assert stint_plan.status_code == 200
     assert stint_plan.json()["current_lap"] == 18

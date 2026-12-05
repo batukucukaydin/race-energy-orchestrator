@@ -864,12 +864,13 @@ Sonuç:
 
 #### Adil baseline / ablation
 
-`/api/ablation` ve `compare_strategies` eklendi. Dört strateji karşılaştırılıyor:
+`/api/ablation` ve `compare_strategies` eklendi. Beş strateji karşılaştırılıyor:
 
 1. `fixed_map` — legacy, muhafazakâr regen
 2. `fixed_map_fair` — aynı agresif regen, enerji guard’ı yok
 3. `fixed_map_guarded` — aynı agresif regen + finish rezerv guard’ı
 4. `predictive_mpc` — look-ahead
+5. `oracle` — tüm turu bilen perfect-foresight enerji dağıtım benchmark’ı
 
 Gerçek telemetri sonuçları:
 
@@ -879,11 +880,23 @@ Gerçek telemetri sonuçları:
 | Monaco Q proxy | 72.250 | 72.092 | **71.838** | 71.896 |
 | Melbourne R proxy | 83.155 | 83.029 | 81.809 | **81.794** |
 
-**Kritik bulgu:** Guarded fixed, Suzuka ve Monaco’da predictive’ten **daha hızlı** (0.044 s ve 0.058 s). Melbourne’da predictive yalnızca **0.015 s** önde. Yani mevcut look-ahead’in tur süresi katkısı ölçülebilir değil; eski “1.5 s kazanç” büyük ölçüde zayıf baseline’ın clipping’inden geliyordu.
+Sentetik turda oracle sonucu:
+
+| Strateji | Proxy | Clipping | Deploy | Regen | Final SoC |
+|---|---:|---:|---:|---:|---:|
+| Fixed | 102.997 | 37.55 s | 4.61 MJ | 2.66 MJ | 0.263 MJ |
+| Fair fixed | 102.930 | 36.19 s | 4.92 MJ | 3.24 MJ | 0.364 MJ |
+| Guarded fixed | 101.366 | 0.00 s | 4.66 MJ | 3.24 MJ | 0.634 MJ |
+| Predictive | 101.400 | 0.00 s | 4.82 MJ | 3.24 MJ | 0.465 MJ |
+| **Oracle** | **101.331** | 0.00 s | 3.41 MJ | 1.18 MJ | 0.450 MJ |
+
+**Kritik bulgu 1:** Guarded fixed, Suzuka ve Monaco’da predictive’ten **daha hızlı** (0.044 s ve 0.058 s). Melbourne’da predictive yalnızca **0.015 s** önde. Yani mevcut look-ahead’in tur süresi katkısı ölçülebilir değil; eski “1.5 s kazanç” büyük ölçüde zayıf baseline’ın clipping’inden geliyordu.
+
+**Kritik bulgu 2:** Oracle, guarded fixed’ten yalnızca **0.035 s** hızlı. Bu, mevcut proxy altında gerçek optimizasyon alanının çok küçük olduğunu gösteriyor. Yani sorun stratejiden çok **tur süresi modelinin kendisi** olabilir.
 
 Predictive’in ek avantajı daha yüksek final SoC (Suzuka 0.677 vs 0.450; Monaco 0.805 vs 0.450) ama bu, aynı turda kullanılmayan enerji. Gerçek değeri ancak sonraki turlarda kanıtlanabilir.
 
-Bu, Faz 2’nin en önemli sonucu: **model artık kendi kazancını abartmıyor.**
+Bu, Faz 2’nin en önemli sonucu: **model artık kendi kazancını abartmıyor; oracle bile büyük bir headroom göstermiyor.**
 
 #### Testler
 
@@ -895,7 +908,7 @@ mypy: Success: no issues found in 18 source files
 
 #### Kalan Faz 2 işleri
 
-- Oracle/DP üst sınır
+- Gerçek MPC/DP (oracle sadece benchmark)
 - MGU-K Override +0.5 MJ
 - Aktif aero drag etkisi
 - Fizik tabanlı tur süresi
@@ -1034,7 +1047,7 @@ mypy: Success: no issues found in 18 source files
 |---|---|---|---|---|
 | 2.1 | Adil baseline | `ablation.py`, `strategy.py` | Aynı regen politikasıyla ablation | ☑ |
 | 2.2 | Enerji-farkında sabit harita | `strategy.py` | SoC guard’lı fixed map | ☑ |
-| 2.3 | Oracle/DP üst sınır | yeni modül | “Ne kadar kaybediyoruz?” cevabı | ☐ |
+| 2.3 | Oracle/DP üst sınır | `oracle.py` | “Ne kadar kaybediyoruz?” cevabı | ☑ |
 | 2.4 | Termal modeli düzelt | `model.py`, `config.py` | Termal limit gerçekten ulaşılabilir | ◐ |
 | 2.5 | 2026 hız taper’ı | `model.py` | 290→355 km/h eğrisi | ☑ |
 | 2.6 | MGU-K Override | `model.py`, `config.py` | +0.5 MJ senaryosu | ☐ |
@@ -1217,6 +1230,7 @@ DeepSeek bu oturumda üç faz tamamladı:
 - **39/39 test** Python 3.10’da geçti; ruff/mypy temiz.
 - Gerçek telemetri: Suzuka +1.465 s, Monaco +0.354 s, Melbourne +1.362 s (legacy fixed’e göre proxy).
 - **Adil ablation:** guarded fixed, Suzuka/Monaco’da predictive’ten 0.044/0.058 s daha hızlı; Melbourne’da predictive yalnızca 0.015 s önde. Look-ahead’in tur süresi katkısı ölçülebilir değil.
+- **Oracle:** guarded fixed’ten yalnızca 0.035 s hızlı; mevcut proxy altında headroom çok küçük. Sorun stratejiden çok tur süresi modeli olabilir.
 - 72 konfigürasyon: predictive legacy fixed’e göre hiç kötüleşmedi; termal limit 26 vakada (64 °C başlangıç).
 
 Projenin en büyük değeri **fikir, veri hikâyesi ve açıklanabilir sunum**; en büyük eksiği artık **fizik tabanlı tur süresi, oracle/DP üst sınırı ve dış doğrulama**.
