@@ -46,6 +46,19 @@
 
 ---
 
+## 2026-12-05 15:45 +03 — LP Oracle Commit/Push
+
+- **Commit:** `be1e57d Use LP perfect-foresight oracle for ablation`
+- **Push:** başarılı (`1f0bae0..be1e57d`).
+- **Test:** Python 3.10 + 3.12 (`/tmp/reo-venv`) **39/39**; ruff/mypy temiz (19 dosya).
+- **Oracle sonucu (gerçek telemetri):**
+  - Suzuka: oracle **88.852**, guarded **88.901**, predictive **88.945**
+  - Monaco: oracle **71.783**, guarded **71.838**, predictive **71.896**
+  - Melbourne: oracle **81.662**, guarded **81.809**, predictive **81.794**
+- **Yorum:** Gerçek headroom 0.049–0.147 s; predictive oracle’dan 0.093–0.132 s yavaş. Kazanç enerji miktarından değil, dağıtımdan geliyor. Tur süresi modeli hâlâ ana darboğaz.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
