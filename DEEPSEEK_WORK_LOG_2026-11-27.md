@@ -34,6 +34,18 @@
 
 ---
 
+## 2026-12-05 15:42 +03 — Oracle Commit/Push
+
+- **Commit:** `5ce26c5 Add perfect-foresight oracle to strategy ablation`
+- **Branch:** `feature/faz2-thermal-ablation`
+- **Push:** başarılı (`4d4b85b..5ce26c5`).
+- **Oracle sonucu:** guarded fixed’ten yalnızca **0.035 s** hızlı; mevcut proxy altında headroom çok küçük.
+- **Test:** Python 3.10 ile **39/39**; ruff/mypy temiz (19 kaynak dosya).
+- **Çalışma ağacı:** temiz.
+- **Sıradaki adım:** fizik tabanlı tur süresi modeli; oracle proxy’nin sınırını gösterdi.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
