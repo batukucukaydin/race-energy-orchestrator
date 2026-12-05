@@ -1727,6 +1727,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "plotly" },
+    { name = "scipy" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1755,6 +1756,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
+    { name = "scipy", specifier = ">=1.10,<2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.52,<1" },
 ]
 provides-extras = ["test", "dev"]

@@ -30,6 +30,13 @@ uv run uvicorn race_energy_orchestrator.api:app --reload --port 8000
 
 Open <http://localhost:8000>. The API and web client are served from the same origin. FastF1 sessions are cached in `work/fastf1-cache` by default; override with `REO_FASTF1_CACHE`.
 
+If the repository lives inside iCloud/Documents, keep the virtual environment outside the synced tree:
+
+```bash
+UV_PROJECT_ENVIRONMENT=/tmp/reo-venv uv sync --extra dev
+UV_PROJECT_ENVIRONMENT=/tmp/reo-venv uv run pytest -q
+```
+
 ```bash
 uv run pytest -q
 uv run ruff check .

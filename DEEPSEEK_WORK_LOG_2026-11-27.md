@@ -14,8 +14,8 @@
 - **HEAD:** `4865fcb Use schedule-backed event and session calendar` (harici commit; DeepSeek atmadı).
 - **Çalışma ağacı:** 22 dosya modified, `web/` → `src/race_energy_orchestrator/web/` staged rename, 6 yeni altyapı dosyası untracked (`.dockerignore`, `.github/`, `.python-version`, `Dockerfile`, `compose.yaml`, `uv.lock`).
 - **Disk:** ~11 GB boş / 228 GB (%95 dolu). Önceki 273 MB’a göre iyileşti.
-- **Test:** Python 3.10 ile **39/39 geçti**. Python 3.12 `.venv` testi, `.venv` içindeki dosya okuması I/O’da takıldığı için bu oturumda tamamlanamadı; önceki 3.12 doğrulaması 32/32 idi.
-- **Ruff / mypy:** temiz (18 kaynak dosya).
+- **Test:** Python 3.10 ve 3.12 ile **39/39 geçti**. 3.12 için `/tmp/reo-venv` kullanıldı; proje içindeki `.venv` iCloud/APFS I/O’sunda takılıyor.
+- **Ruff / mypy:** temiz (19 kaynak dosya).
 - **Faz 2 ilk dilim:** `config.py`, `model.py`, `metrics.py`, `stint.py` güncellendi. Lumped termal model, 2026 hız taper’ı, regen tavanı ve adil ablation eklendi. `strategy.py` hâlâ kural tabanlı.
 - **Kalan ana riskler:** adil baseline/ablation, fizik tabanlı tur süresi, MGU-K Override, aktif aero drag, validation harness, statik deployment API’si, UI nav seçimi, legacy `report.py` tekrarı, test/e2e kapsamı, commit edilmemiş çalışma ağacı.
 - **Sıradaki adım:** Faz 2 devam — adil baseline/ablation ve fizik tabanlı tur süresi.
@@ -39,7 +39,7 @@
 - **Commit:** `5ce26c5 Add perfect-foresight oracle to strategy ablation`
 - **Branch:** `feature/faz2-thermal-ablation`
 - **Push:** başarılı (`4d4b85b..5ce26c5`).
-- **Oracle sonucu:** guarded fixed’ten yalnızca **0.035 s** hızlı; mevcut proxy altında headroom çok küçük.
+- **Oracle sonucu:** guarded fixed’ten **0.049–0.147 s** hızlı (gerçek telemetri), sentetikte **0.130 s**. Headroom var ama küçük; tur süresi modeli ana darboğaz.
 - **Test:** Python 3.10 ile **39/39**; ruff/mypy temiz (19 kaynak dosya).
 - **Çalışma ağacı:** temiz.
 - **Sıradaki adım:** fizik tabanlı tur süresi modeli; oracle proxy’nin sınırını gösterdi.
@@ -900,11 +900,11 @@ Sentetik turda oracle sonucu:
 | Fair fixed | 102.930 | 36.19 s | 4.92 MJ | 3.24 MJ | 0.364 MJ |
 | Guarded fixed | 101.366 | 0.00 s | 4.66 MJ | 3.24 MJ | 0.634 MJ |
 | Predictive | 101.400 | 0.00 s | 4.82 MJ | 3.24 MJ | 0.465 MJ |
-| **Oracle** | **101.331** | 0.00 s | 3.41 MJ | 1.18 MJ | 0.450 MJ |
+| **Oracle** | **101.236** | 0.00 s | 4.83 MJ | 3.24 MJ | 0.450 MJ |
 
 **Kritik bulgu 1:** Guarded fixed, Suzuka ve Monaco’da predictive’ten **daha hızlı** (0.044 s ve 0.058 s). Melbourne’da predictive yalnızca **0.015 s** önde. Yani mevcut look-ahead’in tur süresi katkısı ölçülebilir değil; eski “1.5 s kazanç” büyük ölçüde zayıf baseline’ın clipping’inden geliyordu.
 
-**Kritik bulgu 2:** Oracle, guarded fixed’ten yalnızca **0.035 s** hızlı. Bu, mevcut proxy altında gerçek optimizasyon alanının çok küçük olduğunu gösteriyor. Yani sorun stratejiden çok **tur süresi modelinin kendisi** olabilir.
+**Kritik bulgu 2:** Oracle, guarded fixed’ten Suzuka’da **0.049 s**, Monaco’da **0.055 s**, Melbourne’da **0.147 s** ve sentetik turda **0.130 s** hızlı. Predictive ise oracle’dan sırasıyla **0.093 / 0.113 / 0.132 s** yavaş. Yani gerçek bir headroom var, ama küçük; kazanç daha çok **enerji miktarından değil, enerjinin doğru örneklere dağıtılmasından** geliyor. Bu, tur süresi modelinin hâlâ ana darboğaz olduğunu gösteriyor.
 
 Predictive’in ek avantajı daha yüksek final SoC (Suzuka 0.677 vs 0.450; Monaco 0.805 vs 0.450) ama bu, aynı turda kullanılmayan enerji. Gerçek değeri ancak sonraki turlarda kanıtlanabilir.
 
@@ -913,10 +913,12 @@ Bu, Faz 2’nin en önemli sonucu: **model artık kendi kazancını abartmıyor;
 #### Testler
 
 ```text
-Python 3.10: 39/39 passed
+Python 3.10 + 3.12: 39/39 passed
 ruff: All checks passed
-mypy: Success: no issues found in 18 source files
+mypy: Success: no issues found in 19 source files
 ```
+
+Not: 3.12 testleri `/tmp/reo-venv` içinde çalıştırıldı; proje içindeki `.venv` iCloud/APFS I/O’sunda takılıyor. README’ye `UV_PROJECT_ENVIRONMENT` notu eklendi.
 
 #### Kalan Faz 2 işleri
 
@@ -1242,7 +1244,7 @@ DeepSeek bu oturumda üç faz tamamladı:
 - **39/39 test** Python 3.10’da geçti; ruff/mypy temiz.
 - Gerçek telemetri: Suzuka +1.465 s, Monaco +0.354 s, Melbourne +1.362 s (legacy fixed’e göre proxy).
 - **Adil ablation:** guarded fixed, Suzuka/Monaco’da predictive’ten 0.044/0.058 s daha hızlı; Melbourne’da predictive yalnızca 0.015 s önde. Look-ahead’in tur süresi katkısı ölçülebilir değil.
-- **Oracle:** guarded fixed’ten yalnızca 0.035 s hızlı; mevcut proxy altında headroom çok küçük. Sorun stratejiden çok tur süresi modeli olabilir.
+- **Oracle:** guarded fixed’ten 0.049–0.147 s hızlı (gerçek telemetri), sentetikte 0.130 s. Headroom var ama küçük; kazanç enerji miktarından çok dağıtımda. Tur süresi modeli hâlâ ana darboğaz.
 - 72 konfigürasyon: predictive legacy fixed’e göre hiç kötüleşmedi; termal limit 26 vakada (64 °C başlangıç).
 
 Projenin en büyük değeri **fikir, veri hikâyesi ve açıklanabilir sunum**; en büyük eksiği artık **fizik tabanlı tur süresi, oracle/DP üst sınırı ve dış doğrulama**.
