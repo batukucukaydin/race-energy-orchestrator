@@ -59,6 +59,19 @@
 
 ---
 
+## 2026-12-05 15:55 +03 — PR #1 Merged
+
+- **PR:** #1 `Faz 2: physical thermal model, 2026 limits, and fair ablation`
+- **URL:** https://github.com/batukucukaydin/race-energy-orchestrator/pull/1
+- **CI:** `test (3.12)` ve `test (3.13)` **passed**.
+- **Merge:** squash merge; merge commit `d69db4a`.
+- **Local main:** `origin/main` ile güncellendi.
+- **Feature branch:** `feature/faz2-thermal-ablation` korunuyor.
+- **Doğrulama:** 39/39 test; ruff/mypy temiz.
+- **Not:** Bu log girişi docs-only olarak `main`’e eklendi.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
