@@ -14,8 +14,14 @@ class StrategyState:
     battery_temp_c: float
 
 
-def fixed_map_request(row: pd.Series, state: StrategyState, config: EnergyConfig) -> tuple[float, float]:
-    regen_kw = _regen_request(row, config, aggressive=False)
+def fixed_map_request(
+    row: pd.Series,
+    state: StrategyState,
+    config: EnergyConfig,
+    *,
+    aggressive_regen: bool = False,
+) -> tuple[float, float]:
+    regen_kw = _regen_request(row, config, aggressive=aggressive_regen)
     deploy_kw = 0.0
 
     if row["brake"] <= 5.0 and row["throttle"] >= 72.0:
@@ -27,6 +33,35 @@ def fixed_map_request(row: pd.Series, state: StrategyState, config: EnergyConfig
             deploy_kw = 150.0
 
     return min(deploy_kw, config.mgu_k_deploy_limit_kw), regen_kw
+
+
+def fixed_map_guarded_request(
+    row: pd.Series,
+    state: StrategyState,
+    config: EnergyConfig,
+) -> tuple[float, float]:
+    """Fair fixed-map baseline: same regen policy as predictive, plus a
+    simple finish-reserve guard. It has no future-straight look-ahead."""
+
+    deploy_kw, regen_kw = fixed_map_request(
+        row,
+        state,
+        config,
+        aggressive_regen=True,
+    )
+    if deploy_kw <= 0.0:
+        return 0.0, regen_kw
+
+    finish_reserve_mj = max(config.minimum_soc_mj, config.target_finish_soc_mj)
+    dt = max(float(row.get("dt_s", 0.2)), 0.02)
+    available_kw = max(
+        0.0,
+        (state.soc_mj - finish_reserve_mj)
+        * config.deploy_efficiency
+        / dt
+        * 1000.0,
+    )
+    return min(deploy_kw, available_kw), regen_kw
 
 
 def predictive_mpc_request(

@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      REO_CORS_ORIGINS: "http://localhost:8000,http://127.0.0.1:8000"
+      REO_FASTF1_CACHE: "/app/work/fastf1-cache"
+      REO_LOAD_TIMEOUT_S: "45"
+      REO_LOG_LEVEL: "INFO"
+    volumes:
+      - ./work/fastf1-cache:/app/work/fastf1-cache
+    restart: unless-stopped

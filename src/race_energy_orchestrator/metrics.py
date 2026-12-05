@@ -18,6 +18,8 @@ def compute_metrics(trace: pd.DataFrame, config: EnergyConfig) -> dict[str, floa
     regen_loss_s = float((trace["regen_kw"] * trace["dt_s"] / 1000.0 * config.regen_time_loss_s_per_mj).sum())
     clipping_duration_s = float(trace.loc[trace["clipping"], "dt_s"].sum())
     thermal_limited_duration_s = float(trace.loc[trace["thermal_limited"], "dt_s"].sum())
+    speed_limited_duration_s = _limited_duration(trace, "speed_limited")
+    regen_limited_duration_s = _limited_duration(trace, "regen_limited")
     clipping_loss_s = float(
         (
             trace["speed_loss_kmh"]
@@ -45,6 +47,8 @@ def compute_metrics(trace: pd.DataFrame, config: EnergyConfig) -> dict[str, floa
         "clipping_duration_s": clipping_duration_s,
         "clipping_loss_proxy_s": clipping_loss_s,
         "thermal_limited_duration_s": thermal_limited_duration_s,
+        "speed_limited_duration_s": speed_limited_duration_s,
+        "regen_limited_duration_s": regen_limited_duration_s,
         "max_speed_loss_kmh": float(trace["speed_loss_kmh"].max()),
         "end_soc_mj": float(trace["soc_mj"].iloc[-1]),
         "unused_energy_mj": max(0.0, float(trace["soc_mj"].iloc[-1]) - config.minimum_soc_mj),
@@ -61,6 +65,12 @@ def compute_metrics(trace: pd.DataFrame, config: EnergyConfig) -> dict[str, floa
 
 def metrics_frame(traces: list[pd.DataFrame], config: EnergyConfig) -> pd.DataFrame:
     return pd.DataFrame([compute_metrics(trace, config) for trace in traces])
+
+
+def _limited_duration(trace: pd.DataFrame, column: str) -> float:
+    if column not in trace.columns:
+        return 0.0
+    return float(trace.loc[trace[column].astype(bool), "dt_s"].sum())
 
 
 def _gain_factor(row: pd.Series, config: EnergyConfig) -> float:

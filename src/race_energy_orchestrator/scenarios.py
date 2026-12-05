@@ -31,7 +31,7 @@ SCENARIO_OVERRIDES: dict[str, dict[str, float]] = {
 
 def scenario_configs(base_config: EnergyConfig) -> dict[str, EnergyConfig]:
     return {
-        name: replace(base_config, **overrides)
+        name: replace(base_config, **overrides)  # type: ignore[arg-type]
         for name, overrides in SCENARIO_OVERRIDES.items()
     }
 
@@ -44,8 +44,10 @@ def compare_scenarios(base_frame: pd.DataFrame, base_config: EnergyConfig) -> pd
         predictive = simulate_strategy(featured, config, "predictive_mpc")
         fixed_metrics = compute_metrics(fixed, config)
         predictive_metrics = compute_metrics(predictive, config)
-        lap_gain = fixed_metrics["lap_time_proxy_s"] - predictive_metrics["lap_time_proxy_s"]
-        clipping_reduction = fixed_metrics["clipping_duration_s"] - predictive_metrics["clipping_duration_s"]
+        lap_gain = float(fixed_metrics["lap_time_proxy_s"]) - float(predictive_metrics["lap_time_proxy_s"])
+        clipping_reduction = float(fixed_metrics["clipping_duration_s"]) - float(
+            predictive_metrics["clipping_duration_s"]
+        )
         rows.append(
             {
                 "scenario": name,

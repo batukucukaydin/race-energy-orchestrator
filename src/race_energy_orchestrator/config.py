@@ -33,9 +33,18 @@ class EnergyConfig:
     initial_battery_temp_c: float = 43.0
     battery_soft_limit_c: float = 58.0
     battery_hard_limit_c: float = 68.0
-    battery_cooling_rate: float = 0.018
-    deploy_heat_rate: float = 0.000035
-    regen_heat_rate: float = 0.000026
+    # Lumped battery thermal model. Heat is a fraction of electrical power;
+    # cooling is proportional to the pack-to-ambient temperature difference.
+    battery_heat_capacity_kj_per_c: float = 45.0
+    battery_cooling_kw_per_c: float = 0.30
+    deploy_heat_fraction: float = 0.025
+    regen_heat_fraction: float = 0.030
+
+    # 2026 deployment taper and per-lap recovery cap. These are simplified
+    # regulation envelopes, not a full homologation model.
+    deploy_taper_start_kmh: float = 290.0
+    deploy_taper_end_kmh: float = 355.0
+    max_regen_energy_mj_per_lap: float = 8.5
 
     horizon_s: float = 30.0
     long_straight_threshold_m: float = 520.0
@@ -74,4 +83,6 @@ MODEL_COLUMNS = [
     "battery_temp_c",
     "clipping_risk",
     "driver_command",
+    "speed_limited",
+    "regen_limited",
 ]

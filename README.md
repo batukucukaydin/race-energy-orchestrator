@@ -21,6 +21,44 @@
 
 ---
 
+## Quickstart
+
+```bash
+uv sync --extra dev
+uv run uvicorn race_energy_orchestrator.api:app --reload --port 8000
+```
+
+Open <http://localhost:8000>. The API and web client are served from the same origin. FastF1 sessions are cached in `work/fastf1-cache` by default; override with `REO_FASTF1_CACHE`.
+
+If the repository lives inside iCloud/Documents, keep the virtual environment outside the synced tree:
+
+```bash
+UV_PROJECT_ENVIRONMENT=/tmp/reo-venv uv sync --extra dev
+UV_PROJECT_ENVIRONMENT=/tmp/reo-venv uv run pytest -q
+```
+
+```bash
+uv run pytest -q
+uv run ruff check .
+uv run mypy src/race_energy_orchestrator
+```
+
+Docker:
+
+```bash
+docker compose up --build
+```
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `REO_FASTF1_CACHE` | `work/fastf1-cache` | FastF1 telemetry cache directory |
+| `REO_CORS_ORIGINS` | localhost 8000/8001 | Comma-separated allowed origins |
+| `REO_LOAD_TIMEOUT_S` | `45` | FastF1 request timeout |
+| `REO_LOG_LEVEL` | `INFO` | API log level |
+| `REO_WEB_ROOT` | packaged `web/` | Override the static client directory |
+
+---
+
 ## The Problem
 
 Electrical deployment is an energy-budget decision. Spending too much early in a lap can leave too little reserve for a later straight; protecting every joule can sacrifice useful acceleration. Regeneration, battery temperature, and the desired finish reserve complicate that trade-off.
@@ -72,15 +110,15 @@ The Python backend owns telemetry loading, track features, strategy requests, ba
 | Analysis | Calculate comparative metrics and emit operator decisions. | [`metrics.py`](src/race_energy_orchestrator/metrics.py), [`live.py`](src/race_energy_orchestrator/live.py) |
 | Planning | Project a bounded multi-lap energy budget from a representative lap. | [`stint.py`](src/race_energy_orchestrator/stint.py) |
 | Delivery | Validate API contracts and share session loads across requests. | [`api.py`](src/race_energy_orchestrator/api.py), [`session_cache.py`](src/race_energy_orchestrator/session_cache.py) |
-| Presentation | Session selection, localization, replay, filtering, and visual analysis. | [`web/`](web/) |
+| Presentation | Session selection, localization, replay, filtering, and visual analysis. | [`web/`](src/race_energy_orchestrator/web/) |
 
 ## Predictive Energy Control
 
 The fixed map requests power according to the current segment, throttle, braking, and inferred aero state. The predictive strategy also examines upcoming long straights and reserves energy for future demand and the lap finish. On long straights, it spreads available energy over the remaining straight duration instead of requesting maximum power throughout.
 
-The controller currently uses **rule-based look-ahead budgeting**. Its internal identifier is `predictive_mpc`; it does not solve a numerical model predictive control optimization problem.
+The controller currently uses **rule-based look-ahead budgeting**. Its internal identifier is `predictive_mpc`; it does not solve a numerical model predictive control optimization problem. The `/api/ablation` endpoint compares it with a fair fixed map that uses the same regen policy, a finish-reserve-guarded fixed map, and a perfect-foresight oracle that allocates energy to the highest-value samples. The oracle is a benchmark, not a deployable controller.
 
-The battery model limits actual deployment and regeneration according to available energy, capacity, efficiency, and temperature. The decision feed converts the resulting trace into four operator commands:
+The battery model limits actual deployment and regeneration according to available energy, capacity, efficiency, temperature, the 2026 deployment taper, and the per-lap recovery cap. The decision feed converts the resulting trace into four operator commands:
 
 | Command | Meaning |
 | --- | --- |
@@ -104,6 +142,10 @@ The defaults below describe the project's **2026-style simulation profile**, rat
 | Deploy / regen efficiency | 0.96 / 0.72 | Conversion factors in the energy balance. |
 | Initial battery / ambient temperature | 43 / 28 °C | Thermal simulation initial conditions. |
 | Soft / hard thermal limit | 58 / 68 °C | Temperature thresholds for power limiting. |
+| Deploy taper | 290 → 355 km/h | Regulation-style deployment envelope. |
+| Regen energy cap | 8.5 MJ/lap | Maximum modeled recovery per lap. |
+| Battery heat capacity / cooling | 45 kJ/°C / 0.30 kW/°C | Lumped thermal model. |
+| Deploy / regen heat fraction | 2.5% / 3.0% | Electrical losses converted to pack heat. |
 | Look-ahead horizon | 30 s | Upcoming straight demand considered by the controller. |
 | Operator deploy threshold | 200 kW | Threshold for the deployment command. |
 
@@ -150,7 +192,9 @@ The cache is in memory and local to each server process. Restarting clears it; s
 | `/api/decisions` | Paginated decision records. |
 | `/api/explorer` | Detailed records for both strategies. |
 | `/api/scenarios` | Baseline, hot, low-SoC, and thermal-stress comparisons. |
+| `/api/ablation` | Legacy fixed, fair fixed, guarded fixed, predictive, and perfect-foresight oracle comparison. |
 | `/api/stint-plan` | Projected energy plan for a configurable lap horizon. |
+| `/api/cache/stats` | Process-local session cache counters (hits, misses, loads, coalesced, evictions). |
 
 ---
 

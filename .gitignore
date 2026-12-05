@@ -4,6 +4,14 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.venv/
+.venv*/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+*.egg-info/
 
 # Local analysis and QA artifacts
 work/

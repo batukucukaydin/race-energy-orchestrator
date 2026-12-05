@@ -6,18 +6,25 @@ build-backend = "setuptools.build_meta"
 name = "race-energy-orchestrator"
 version = "0.1.0"
 description = "Predictive hybrid race-vehicle energy orchestration and clipping-prevention dashboard."
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-  "fastf1>=3.0",
-  "numpy>=1.24",
-  "pandas>=2.0",
-  "plotly>=5.0",
-  "fastapi>=0.115",
-  "uvicorn[standard]>=0.30",
+  "fastf1>=3.9,<4",
+  "numpy>=2.2,<3",
+  "pandas>=2.3,<3",
+  "scipy>=1.10,<2",
+  "plotly>=6.5,<7",
+  "fastapi>=0.141,<1",
+  "uvicorn[standard]>=0.52,<1",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8.0", "httpx>=0.28"]
+test = ["pytest>=9.0", "httpx>=0.28"]
+dev = [
+  "pytest>=9.0",
+  "httpx>=0.28",
+  "ruff>=0.9",
+  "mypy>=1.14",
+]
 
 [project.scripts]
 race-energy-orchestrator = "race_energy_orchestrator.cli:main"
@@ -26,9 +33,24 @@ race-energy-orchestrator = "race_energy_orchestrator.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-race_energy_orchestrator = ["data/*.json"]
+race_energy_orchestrator = ["data/*.json", "web/*.html", "web/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+warn_unused_ignores = false

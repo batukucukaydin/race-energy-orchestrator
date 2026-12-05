@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import exp
 
 import numpy as np
 import pandas as pd
@@ -112,7 +111,10 @@ def build_stint_plan(
 
         mode = MODES[mode_name]
         requested_deploy_mj = baseline_deploy_mj * mode.deploy_factor
-        requested_regen_mj = baseline_regen_mj * mode.regen_factor
+        requested_regen_mj = min(
+            baseline_regen_mj * mode.regen_factor,
+            config.max_regen_energy_mj_per_lap,
+        )
         requested_regen_gain_mj = requested_regen_mj * config.regen_efficiency
         available_deploy_mj = max(
             0.0,
@@ -153,12 +155,18 @@ def build_stint_plan(
                 min(1.0, reserve_shortfall / max(attack_required_soc_mj, config.risk_width_mj)),
             )
 
-        cooling = exp(-config.battery_cooling_rate * lap_time_s)
-        deploy_heat_c = deploy_mj * 1000.0 * config.deploy_heat_rate
-        regen_heat_c = regen_mj * 1000.0 * config.regen_heat_rate
+        heat_c = (
+            deploy_mj * 1000.0 * config.deploy_heat_fraction
+            + regen_mj * 1000.0 * config.regen_heat_fraction
+        ) / max(config.battery_heat_capacity_kj_per_c, 1e-9)
+        cooling_c = (
+            max(0.0, temp_c - config.ambient_temp_c)
+            * config.battery_cooling_kw_per_c
+            * lap_time_s
+        ) / max(config.battery_heat_capacity_kj_per_c, 1e-9)
         end_temp_c = float(
             np.clip(
-                config.ambient_temp_c + (temp_c - config.ambient_temp_c) * cooling + deploy_heat_c + regen_heat_c,
+                temp_c + heat_c - cooling_c,
                 config.ambient_temp_c,
                 config.battery_hard_limit_c,
             )
