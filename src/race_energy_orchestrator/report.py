@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from . import calendar
-from .config import EnergyConfig, MODEL_COLUMNS, REQUIRED_INPUT_COLUMNS, SUPPORTED_YEAR
+from .config import EnergyConfig, SUPPORTED_YEAR
 from .data import LapData
 from .live import build_live_decision_feed
 from .stint import build_stint_plan
@@ -39,7 +39,6 @@ def render_report(
     live_feed = build_live_decision_feed(predictive_trace, config)
     stint_plan = build_stint_plan(predictive_trace, config, data_source=lap_data.source)
     selection_query = "?" + urlencode({"year": year, "event": event, "session_name": session_name, "driver": driver})
-    notes_html = "".join(f"<li>{escape(note)}</li>" for note in lap_data.notes) or "<li>Fallback notu yok.</li>"
     event_options = _event_options(event)
 
     html = f"""<!doctype html>

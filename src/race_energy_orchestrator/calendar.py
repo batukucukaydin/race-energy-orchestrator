@@ -190,16 +190,21 @@ def _parse_utc(value: str) -> datetime:
 
 
 def _from_payload(payload: dict[str, object]) -> tuple[EventInfo, ...]:
-    year = int(payload.get("year", 0))
+    raw_year = payload.get("year", 0)
+    year = int(raw_year) if isinstance(raw_year, (int, str)) else 0
     if year != SUPPORTED_YEAR:
         raise CalendarError(
             f"Calendar snapshot is for {year or 'an unknown year'}, expected {SUPPORTED_YEAR}."
         )
 
+    raw_events = payload.get("events", [])
+    if not isinstance(raw_events, list):
+        raise CalendarError("Calendar events must be a list.")
+
     events: list[EventInfo] = []
     seen_keys: set[str] = set()
     seen_rounds: set[int] = set()
-    for raw in payload.get("events", []):
+    for raw in raw_events:
         if not isinstance(raw, dict):
             continue
         key = str(raw["key"])

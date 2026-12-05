@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         comparison = compare_scenarios(lap_data.frame, config)
         comparison_output = Path(args.comparison_output) if args.comparison_output else None
     if comparison_output is not None:
+        assert comparison is not None
         comparison_output.parent.mkdir(parents=True, exist_ok=True)
         comparison.to_csv(comparison_output, index=False)
 

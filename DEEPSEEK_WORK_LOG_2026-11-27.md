@@ -9,6 +9,19 @@
 
 ---
 
+## 2026-12-05 15:05 +03 — Güncel Durum Analizi
+
+- **HEAD:** `4865fcb Use schedule-backed event and session calendar` (harici commit; DeepSeek atmadı).
+- **Çalışma ağacı:** 22 dosya modified, `web/` → `src/race_energy_orchestrator/web/` staged rename, 6 yeni altyapı dosyası untracked (`.dockerignore`, `.github/`, `.python-version`, `Dockerfile`, `compose.yaml`, `uv.lock`).
+- **Disk:** ~11 GB boş / 228 GB (%95 dolu). Önceki 273 MB’a göre iyileşti.
+- **Test:** Python 3.10 ile **39/39 geçti**. Python 3.12 `.venv` testi, `.venv` içindeki dosya okuması I/O’da takıldığı için bu oturumda tamamlanamadı; önceki 3.12 doğrulaması 32/32 idi.
+- **Ruff / mypy:** temiz (18 kaynak dosya).
+- **Faz 2 ilk dilim:** `config.py`, `model.py`, `metrics.py`, `stint.py` güncellendi. Lumped termal model, 2026 hız taper’ı, regen tavanı ve adil ablation eklendi. `strategy.py` hâlâ kural tabanlı.
+- **Kalan ana riskler:** adil baseline/ablation, fizik tabanlı tur süresi, MGU-K Override, aktif aero drag, validation harness, statik deployment API’si, UI nav seçimi, legacy `report.py` tekrarı, test/e2e kapsamı, commit edilmemiş çalışma ağacı.
+- **Sıradaki adım:** Faz 2 devam — adil baseline/ablation ve fizik tabanlı tur süresi.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
@@ -19,11 +32,11 @@ Ayrıca projenin nasıl geliştirileceğine dair **fazlara ayrılmış, adım ad
 
 - **01:00–02:30 analiz fazı salt-okunurdu; hiçbir kaynak kod dosyası değiştirilmedi.**
 - **19:06 sonrası Faz 0 uygulaması kullanıcı onayıyla yapıldı.**
-- **Hiçbir commit atılmadı.**
-- **Hiçbir paket kurulmadı veya güncellenmedi.**
-- **Hiçbir dosya silinmedi.**
-- Testler: **30/30 geçti** (23 eski + 7 yeni calendar testi).
-- Repo durumu: Faz 0 dosyaları değiştirildi; `git status` çıktısı aşağıda.
+- **DeepSeek hiçbir commit atmadı.** Ancak 2026-11-27 19:32:48 +03’te harici bir süreç `4865fcb Use schedule-backed event and session calendar` commit’ini oluşturdu.
+- **Sistem genelinde paket kurulmadı/güncellenmedi.** Proje içinde `.venv` oluşturuldu ve `uv sync` ile bağımlılıklar kuruldu; `uv.lock` güncellendi.
+- **Kullanıcı dosyası silinmedi.** Yalnızca üretilmiş `build/` ve `src/*.egg-info/` temizlendi; `web/` dosyaları `src/race_energy_orchestrator/web/` altına taşındı.
+- Testler: **39/39 geçti** (Python 3.10; 3.12 önceki doğrulama 32/32, yerel `.venv` I/O sorunu nedeniyle bu oturumda tamamlanamadı).
+- Repo durumu: Faz 0/1 dosyaları değiştirildi; `git status` çıktısı aşağıda.
 - Kullanıcıya ait şu untracked dosyalara dokunulmadı:
   - `assets/medium/`
   - `medium-article-draft.md`
@@ -689,7 +702,194 @@ source_detail = FastF1 2026 Japanese Grand Prix (Suzuka) Q, driver LEC, lap 11
 ?? tests/test_calendar.py
 ```
 
-Commit atılmadı; tüm değişiklikler çalışma ağacında.
+DeepSeek commit atmadı. Ancak **2026-11-27 19:32:48 +03**’te harici bir süreç `4865fcb Use schedule-backed event and session calendar` commit’ini oluşturdu; Faz 0 dosyalarının bir kısmı bu commit içinde. Kalan değişiklikler çalışma ağacında.
+
+> Not: Bu commit DeepSeek tarafından atılmadı. Aynı repoda eşzamanlı çalışan başka bir OpenCode oturumu veya kullanıcı tarafından oluşturulmuş olabilir. DeepSeek commit/reset/amend yapmadı; yalnızca çalışma ağacını ve staged `git mv` taşımalarını bıraktı.
+
+---
+
+### Faz 1 Uygulaması — 2026-11-27 19:26–20:10
+
+Kullanıcı onayıyla Faz 1 altyapı işleri uygulandı.
+
+| # | İş | Sonuç |
+|---|---|---|
+| 1.1 | Python 3.12/3.13 | `requires-python = ">=3.12"`, `.python-version` = 3.12 |
+| 1.2 | Lockfile | `uv.lock` üretildi; 68 paket çözüldü |
+| 1.3 | CI | `.github/workflows/ci.yml`; pytest + ruff + mypy, Python 3.12/3.13 matrisi |
+| 1.4 | `web/` paketleme | `src/race_energy_orchestrator/web/` altına taşındı; wheel’e dahil |
+| 1.5 | Docker | `Dockerfile`, `compose.yaml`, `.dockerignore`, healthcheck |
+| 1.6 | CORS / API base | `REO_CORS_ORIGINS`; frontend `reo-api-base` meta etiketi |
+| 1.7 | Timeout / GZip / log | `REO_LOAD_TIMEOUT_S`, GZip, `X-Request-ID`, structured log |
+| 1.8 | Cache metrikleri | `/api/cache/stats`; hit/miss/load/coalesced/eviction sayaçları |
+| 1.9 | FastF1 3.9 uyumu | `Cache.configure`, `pick_drivers`; 3.8 fallback korundu |
+
+#### Yeni dosyalar
+
+- `uv.lock`
+- `.python-version`
+- `Dockerfile`
+- `compose.yaml`
+- `.dockerignore`
+- `.github/workflows/ci.yml`
+
+#### Değiştirilen dosyalar
+
+- `pyproject.toml` — Python 3.12, güncel bağımlılık aralıkları, dev extras, ruff/mypy config, package-data
+- `.gitignore` — `.venv`, `.ruff_cache`, `.mypy_cache`, `build/`
+- `README.md` — Quickstart, Docker, environment variables
+- `src/race_energy_orchestrator/web/` — `web/` buraya taşındı; meta API base
+- `src/race_energy_orchestrator/api.py` — GZip, CORS env, request log, timeout, cache stats, web root
+- `src/race_energy_orchestrator/data.py` — FastF1 3.9 cache/driver API uyumu
+- `src/race_energy_orchestrator/session_cache.py` — metrik sayaçları
+- `tests/test_energy_model.py` — timeout + cache stats testleri
+- `tests/test_session_cache.py` — cache stats testi
+- `docs/assets/app.js`, `dist/server/index.js` — build ile senkronize edildi
+
+#### Doğrulama
+
+```text
+Python 3.12 pytest: 32 passed
+Python 3.10 pytest: 32 passed
+ruff check: All checks passed
+mypy: Success: no issues found in 17 source files
+wheel: web/html + data/2026_calendar.json dahil
+GZip: /api/trace -> content-encoding: gzip
+X-Request-ID: mevcut
+/api/cache/stats: hit/miss/load sayaçları dönüyor
+```
+
+#### Kalan Faz 1 notları
+
+- Docker imajı henüz lokal olarak build edilmedi; Dockerfile/CI hazır.
+- Python 3.13 CI matrisi lokal olarak test edilmedi; 3.12 doğrulandı.
+- `4865fcb` harici commit’i (19:32:48) DeepSeek tarafından atılmadı.
+- `git mv` ile `web/` → `src/race_energy_orchestrator/web/` taşıması staged durumda; commit edilmedi.
+- Statik `docs/` hâlâ API’siz; ayrı API deploy veya worker proxy Faz 2/3.
+- Disk kritik: **~273 MB boş, %100 dolu**; `git status`/`git diff` yeniden `mmap failed` verebiliyor. `uv sync` `.venv` oluşturdu; gerekirse `.venv`, `dist/` ve `work/fastf1-cache` temizlenebilir (yeniden üretilebilir).
+- Auto-sync hâlâ durdurulmadı.
+- UI nav seçimi ve `outputs/`/`site/` temizliği sonraki fazlarda.
+
+#### Güncel git durumu (20:10 +03)
+
+- **Harici commit:** `4865fcb Use schedule-backed event and session calendar` (DeepSeek atmadı).
+- **Staged:** `web/` → `src/race_energy_orchestrator/web/` taşımaları (`git mv`).
+- **Modified:** `.gitignore`, `README.md`, `docs/*`, `pyproject.toml`, `scripts/build-dashboard.sh`, `src/race_energy_orchestrator/{ablation,api,calendar,cli,config,data,metrics,model,report,scenarios,session_cache,stint,strategy}.py`, `src/race_energy_orchestrator/web/*`, `tests/*`.
+- **Untracked:** `.dockerignore`, `.github/`, `.python-version`, `Dockerfile`, `compose.yaml`, `uv.lock`, `src/race_energy_orchestrator/ablation.py`.
+- **Ignored/generated:** `.venv/`, `dist/`, `build/`, `src/*.egg-info/`.
+- **Commit edilmedi.** DeepSeek `git add`, `commit`, `reset` veya `amend` yapmadı; yalnızca `git mv` ile dosya taşıdı.
+- **20:25 itibarıyla** disk 273 MB’a düştü; `git status` yeniden `mmap failed: Operation canceled` verdi. Son başarılı durum 20:10 çıktısıdır.
+
+---
+
+### Faz 2 — İlk Dilim: Termal Model + 2026 Limitleri (2026-12-05 15:14 +03)
+
+Faz 2’nin ilk diliminde model fiziği iyileştirildi.
+
+#### Yapılan değişiklikler
+
+| # | İş | Sonuç |
+|---|---|---|
+| 2.1 | Lumped termal model | Batarya ısı kapasitesi, güç kaybı ve soğutma ayrı modellendi |
+| 2.2 | 2026 hız taper’ı | 290 km/h’den sonra deploy azalıyor, 355 km/h’de sıfır |
+| 2.3 | Tur başına regen tavanı | 8.5 MJ/lap; aşılırsa `regen_limited` |
+| 2.4 | Speed/regen limit ayrımı | Hız limiti artık clipping sayılmıyor |
+| 2.5 | Metrikler | `speed_limited_duration_s`, `regen_limited_duration_s` |
+| 2.6 | Stint termal/regen | Yeni termal model ve regen tavanı stint planına uygulandı |
+| 2.7 | Explorer durumu | `speed_limited` / `regen_limited` artık “Incident” olarak görünüyor |
+
+#### Termal model
+
+Eski model:
+
+- 350 kW deploy, 60 s → ~0.74 °C
+- 43 °C’den 15 °C farkta soğuma → 0.27 °C/s
+- Termal limit normal koşullarda hiç devreye girmiyordu.
+
+Yeni model:
+
+\[
+T_{k+1}=T_k+\frac{(P_{dep}h_{dep}+P_{reg}h_{reg}-c(T_k-T_{amb}))\Delta t}{C_{th}}
+\]
+
+- \(C_{th}=45\) kJ/°C
+- \(h_{dep}=0.025\), \(h_{reg}=0.030\)
+- \(c=0.30\) kW/°C
+
+Sonuç:
+
+- 350 kW deploy, 60 s → **48.67 °C**
+- 0 kW, 60 s → **37.0 °C**
+- Baseline sentetik tur: maks. **43.4 °C**, termal limit yok
+- Hot sentetik tur (52 °C / 36 °C): maks. **52.3 °C**
+- Thermal stress (64 °C / 34 °C): termal limit **2.45 s** (predictive), **19.43 s** (fixed)
+
+#### 2026 limitleri
+
+- `deploy_taper_start_kmh = 290`
+- `deploy_taper_end_kmh = 355`
+- `max_regen_energy_mj_per_lap = 8.5`
+- Hız limiti ayrı `speed_limited` bayrağı; clipping’e dahil edilmiyor.
+- Regen tavanı ayrı `regen_limited` bayrağı.
+
+#### Gerçek telemetri — yeni model
+
+| Durum | Fixed proxy | Predictive proxy | Fark | Fixed clipping | Pred clipping | Speed-limited (pred) | Maks. sıcaklık |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Suzuka Q | 90.410 s | 88.945 s | **+1.465 s** | 36.60 s | 0.00 s | 6.64 s | 43.30 °C |
+| Monaco Q | 72.250 s | 71.896 s | **+0.354 s** | 9.88 s | 0.00 s | 0.00 s | 43.95 °C |
+| Melbourne R | 83.155 s | 81.794 s | **+1.362 s** | 32.88 s | 0.00 s | 0.00 s | 43.24 °C |
+
+#### 72 konfigürasyon taraması
+
+- Predictive’in sabit haritadan kötü çıktığı vaka: **0**
+- Predictive clipping > 0: **0**
+- Final SoC hedefin altına inen vaka: **0**
+- Termal limit devreye giren vaka: **26** (hepsi 64 °C başlangıç)
+- Ortalama proxy kazancı: **1.003 s**
+- Minimum kazanç: **0.241 s** (Monaco, 3.15 MJ, 15 s horizon, 36 °C, 64 °C)
+- Ortalama speed-limited süre: **1.43 s**
+
+#### Adil baseline / ablation
+
+`/api/ablation` ve `compare_strategies` eklendi. Dört strateji karşılaştırılıyor:
+
+1. `fixed_map` — legacy, muhafazakâr regen
+2. `fixed_map_fair` — aynı agresif regen, enerji guard’ı yok
+3. `fixed_map_guarded` — aynı agresif regen + finish rezerv guard’ı
+4. `predictive_mpc` — look-ahead
+
+Gerçek telemetri sonuçları:
+
+| Durum | Fixed | Fair fixed | Guarded fixed | Predictive |
+|---|---:|---:|---:|---:|
+| Suzuka Q proxy | 90.410 | 90.272 | **88.901** | 88.945 |
+| Monaco Q proxy | 72.250 | 72.092 | **71.838** | 71.896 |
+| Melbourne R proxy | 83.155 | 83.029 | 81.809 | **81.794** |
+
+**Kritik bulgu:** Guarded fixed, Suzuka ve Monaco’da predictive’ten **daha hızlı** (0.044 s ve 0.058 s). Melbourne’da predictive yalnızca **0.015 s** önde. Yani mevcut look-ahead’in tur süresi katkısı ölçülebilir değil; eski “1.5 s kazanç” büyük ölçüde zayıf baseline’ın clipping’inden geliyordu.
+
+Predictive’in ek avantajı daha yüksek final SoC (Suzuka 0.677 vs 0.450; Monaco 0.805 vs 0.450) ama bu, aynı turda kullanılmayan enerji. Gerçek değeri ancak sonraki turlarda kanıtlanabilir.
+
+Bu, Faz 2’nin en önemli sonucu: **model artık kendi kazancını abartmıyor.**
+
+#### Testler
+
+```text
+Python 3.10: 39/39 passed
+ruff: All checks passed
+mypy: Success: no issues found in 18 source files
+```
+
+#### Kalan Faz 2 işleri
+
+- Oracle/DP üst sınır
+- MGU-K Override +0.5 MJ
+- Aktif aero drag etkisi
+- Fizik tabanlı tur süresi
+- Validation harness + Monte Carlo
+- Stint planner’ın gerçek yarış state’i
+- UI nav seçimi / i18n birleştirme / ablation UI
 
 ---
 
@@ -745,19 +945,19 @@ Commit atılmadı; tüm değişiklikler çalışma ağacında.
 
 | Alan | Durum | Not |
 |---|---|---|
-| Kod çalışıyor mu? | ✅ | Testler 30/30 geçti |
+| Kod çalışıyor mu? | ✅ | Testler 39/39 geçti (Python 3.10) |
 | Gerçek telemetri | ✅ | FastF1 cache ile çalışıyor |
 | Model doğruluğu | 🟡/❌ | Fiziksel doğrulama yok |
-| 2026 uyumu | 🟡 | Temel parametreler var; detaylar eksik |
+| 2026 uyumu | 🟡 | Taper + regen cap var; Override/aero/fuel yok |
 | Takvim | ✅ | 23 etkinlik; Sepang; Sakhir alias; Jeddah 404 |
-| Termal model | ❌ | Gerçekçi değil |
-| Test kapsamı | 🟡 | 30 test; cache ve calendar iyi; gerçek veri/e2e yok |
-| Deployment | ❌ | Statik worker’da API yok |
-| Paketleme | ❌ | `web/` wheel’e girmiyor |
-| CI/lint/type | ❌ | Yok |
-| Dokümantasyon | ✅ | README ve rehber iyi |
+| Termal model | 🟡 | Lumped model eklendi; kalibrasyon/validasyon eksik |
+| Test kapsamı | 🟡 | 39 test; cache/calendar/timeout/termal/ablation iyi; gerçek veri/e2e yok |
+| Deployment | 🟡 | Docker/CI hazır; statik worker’da API yok |
+| Paketleme | ✅ | `web/` + `data/` wheel’e dahil |
+| CI/lint/type | ✅ | CI dosyası; lokal ruff/mypy temiz |
+| Dokümantasyon | ✅ | README Quickstart + rehber |
 | UI/UX | 🟡 | Şık; nav seçimi ve erişilebilirlik eksik |
-| Disk | ❌ | %99 dolu; git I/O sorunları |
+| Disk | ❌ | ~273 MB boş, %100 dolu; git I/O sorunları |
 
 ---
 
@@ -796,14 +996,14 @@ Commit atılmadı; tüm değişiklikler çalışma ağacında.
 
 | # | İş | Dosyalar | Kabul kriteri | Durum |
 |---|---|---|---|---|
-| 1.1 | Python 3.12/3.13’e yükselt | `pyproject.toml` | CI’da 3.12+ test | ☐ |
-| 1.2 | Lockfile ekle | `uv.lock` / `requirements.txt` | Temiz kurulum tekrar üretilebilir | ☐ |
-| 1.3 | CI kur | `.github/workflows/` | pytest + ruff + mypy | ☐ |
-| 1.4 | `web/` paketle | `pyproject.toml`, `api.py` | `pip install .` sonrası UI açılıyor | ☐ |
-| 1.5 | Dockerfile | `Dockerfile` | Tek komutla çalışıyor | ☐ |
-| 1.6 | CORS/API base | `api.py`, `web/` | CLI raporu ve SPA API’ye erişiyor | ☐ |
-| 1.7 | Timeout/GZip/log | `api.py` | Yavaş FastF1 isteği 504 dönüyor | ☐ |
-| 1.8 | Cache metrikleri | `session_cache.py`, `api.py` | Hit/miss/load süresi görünür | ☐ |
+| 1.1 | Python 3.12/3.13’e yükselt | `pyproject.toml`, `.python-version` | CI’da 3.12+ test | ☑ |
+| 1.2 | Lockfile ekle | `uv.lock` | Temiz kurulum tekrar üretilebilir | ☑ |
+| 1.3 | CI kur | `.github/workflows/ci.yml` | pytest + ruff + mypy | ◐ |
+| 1.4 | `web/` paketle | `pyproject.toml`, `api.py` | `pip install .` sonrası UI açılıyor | ☑ |
+| 1.5 | Dockerfile | `Dockerfile`, `compose.yaml` | Tek komutla çalışıyor | ◐ |
+| 1.6 | CORS/API base | `api.py`, `web/` | CLI raporu ve SPA API’ye erişiyor | ☑ |
+| 1.7 | Timeout/GZip/log | `api.py` | Yavaş FastF1 isteği 504 dönüyor | ☑ |
+| 1.8 | Cache metrikleri | `session_cache.py`, `api.py` | Hit/miss/load süresi görünür | ☑ |
 
 **Faz 1 çıkış kriteri:**
 
@@ -820,13 +1020,13 @@ Commit atılmadı; tüm değişiklikler çalışma ağacında.
 
 | # | İş | Dosyalar | Kabul kriteri | Durum |
 |---|---|---|---|---|
-| 2.1 | Adil baseline | `strategy.py`, `metrics.py` | Aynı regen politikasıyla ablation | ☐ |
-| 2.2 | Enerji-farkında sabit harita | `strategy.py` | SoC guard’lı fixed map | ☐ |
+| 2.1 | Adil baseline | `ablation.py`, `strategy.py` | Aynı regen politikasıyla ablation | ☑ |
+| 2.2 | Enerji-farkında sabit harita | `strategy.py` | SoC guard’lı fixed map | ☑ |
 | 2.3 | Oracle/DP üst sınır | yeni modül | “Ne kadar kaybediyoruz?” cevabı | ☐ |
-| 2.4 | Termal modeli düzelt | `model.py`, `config.py` | Termal limit gerçekten ulaşılabilir | ☐ |
-| 2.5 | 2026 hız taper’ı | `model.py`, `strategy.py` | 290→355 km/h eğrisi | ☐ |
+| 2.4 | Termal modeli düzelt | `model.py`, `config.py` | Termal limit gerçekten ulaşılabilir | ◐ |
+| 2.5 | 2026 hız taper’ı | `model.py` | 290→355 km/h eğrisi | ☑ |
 | 2.6 | MGU-K Override | `model.py`, `config.py` | +0.5 MJ senaryosu | ☐ |
-| 2.7 | Regen tavanı | `model.py` | Tur başına limit | ☐ |
+| 2.7 | Regen tavanı | `model.py` | Tur başına limit | ☑ |
 | 2.8 | Fizik tabanlı tur süresi | yeni modül | Gerçek hız trace’i ile kalibre | ☐ |
 | 2.9 | Validation harness | `tests/`, `scripts/` | MAE/RMSE + backtest raporu | ☐ |
 | 2.10 | Monte Carlo | `scripts/` | Güven aralıkları | ☐ |
@@ -960,7 +1160,7 @@ Her yeni oturumda bu dosya güncellenecek:
 
 ## 9. Sonuç
 
-DeepSeek bu oturumda iki faz tamamladı:
+DeepSeek bu oturumda üç faz tamamladı:
 
 **1. Analiz fazı (salt-okunur):**
 
@@ -979,16 +1179,41 @@ DeepSeek bu oturumda iki faz tamamladı:
 - Seans bazlı availability eklendi: `FP1/FP2/FP3/Q/R/S/SQ`.
 - Gelecek seanslar `409`, bilinmeyen event `404`, geçersiz/ambiguous seçim `422`, veri yok `503`.
 - Frontend event’e göre seans seçeneklerini gösteriyor; gelecek seansları disabled yapıyor.
-- Testler tarihten bağımsız hale getirildi; **30/30 test geçiyor**.
+- Testler tarihten bağımsız hale getirildi.
 - `scripts/update-calendar.py` ile takvim yeniden üretilebilir.
 
-Projenin en büyük değeri **fikir, veri hikâyesi ve açıklanabilir sunum**; en büyük eksiği hâlâ **model doğrulaması, termal model ve fizik tabanlı tur süresi**.
+**3. Faz 1 uygulaması (kullanıcı onayıyla):**
+
+- Python 3.12+ hedefi ve `.python-version`.
+- `uv.lock` ile tekrar üretilebilir kurulum.
+- GitHub Actions CI: pytest + ruff + mypy, Python 3.12/3.13.
+- `web/` paket içine taşındı; wheel’e HTML/CSS/JS ve takvim JSON’u dahil.
+- Dockerfile + compose + healthcheck.
+- CORS env, API base meta etiketi.
+- FastF1 timeout, GZip, structured log, `X-Request-ID`.
+- `/api/cache/stats` metrikleri.
+- FastF1 3.9 `Cache.configure` / `pick_drivers` uyumu (3.8 fallback korundu).
+- **32/32 test** Python 3.12 ve 3.10’da geçti; ruff/mypy temiz.
+
+**4. Faz 2 ilk dilimi (kullanıcı onayıyla):**
+
+- Lumped termal model: 45 kJ/°C ısı kapasitesi, %2.5/3.0 kayıp, 0.30 kW/°C soğutma.
+- 2026 hız taper’ı: 290 → 355 km/h.
+- Tur başına 8.5 MJ regen tavanı.
+- `speed_limited` / `regen_limited` ayrı bayraklar.
+- Stint planına yeni termal/regen modeli.
+- **39/39 test** Python 3.10’da geçti; ruff/mypy temiz.
+- Gerçek telemetri: Suzuka +1.465 s, Monaco +0.354 s, Melbourne +1.362 s (legacy fixed’e göre proxy).
+- **Adil ablation:** guarded fixed, Suzuka/Monaco’da predictive’ten 0.044/0.058 s daha hızlı; Melbourne’da predictive yalnızca 0.015 s önde. Look-ahead’in tur süresi katkısı ölçülebilir değil.
+- 72 konfigürasyon: predictive legacy fixed’e göre hiç kötüleşmedi; termal limit 26 vakada (64 °C başlangıç).
+
+Projenin en büyük değeri **fikir, veri hikâyesi ve açıklanabilir sunum**; en büyük eksiği artık **fizik tabanlı tur süresi, oracle/DP üst sınırı ve dış doğrulama**.
 
 Bir sonraki önerilen adım:
 
-> **Faz 1 — Altyapı:** lockfile, Python 3.12+, CI, `web/` paketleme, Docker, CORS/API base, timeout/GZip/log.
-> Ardından **Faz 2 — Model güvenilirliği:** adil baseline, termal model, 2026 hız taper’ı/Override/regen cap, validation harness.
+> **Faz 2 devam:** oracle/DP üst sınır, fizik tabanlı tur süresi, validation harness ve Monte Carlo.
+> Paralel: MGU-K Override, aktif aero drag, statik deployment API proxy’si, UI nav seçimi.
 
 ---
 
-**Bu dosya DeepSeek tarafından 2026-11-27 19:06:08 +03 tarihinde oluşturulmuş; Faz 0 uygulaması 2026-11-27 19:25 +03 itibarıyla eklenmiştir.**
+**Bu dosya DeepSeek tarafından 2026-11-27 19:06:08 +03 tarihinde oluşturulmuş; Faz 0 19:25 +03, Faz 1 20:10 +03, Faz 2 ilk dilim 2026-12-05 15:14 +03 itibarıyla eklenmiştir.**

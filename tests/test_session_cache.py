@@ -61,6 +61,20 @@ def test_concurrent_requests_share_one_load_and_outcome(monkeypatch, fails):
     assert calls == 1
 
 
+def test_cache_stats_track_hits_loads_and_evictions():
+    cache = SessionCache(maxsize=1)
+    first = cache.get(SUZUKA, lambda: {"event": "Suzuka"})
+    assert cache.get(SUZUKA, lambda: pytest.fail("cache missed")) is first
+    cache.get(MONZA, lambda: {"event": "Monza"})
+
+    stats = cache.stats()
+    assert stats["hits"] == 1
+    assert stats["misses"] == 2
+    assert stats["loads"] == 2
+    assert stats["evictions"] == 1
+    assert stats["entries"] == 1
+
+
 def test_slow_session_does_not_block_cached_session():
     cache = SessionCache()
     warm = cache.get(SUZUKA, lambda: {"event": "Suzuka"})

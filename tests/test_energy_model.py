@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 import pandas as pd
+import pytest
 
+from race_energy_orchestrator.ablation import compare_strategies
 from race_energy_orchestrator.cli import main
 from race_energy_orchestrator.config import EnergyConfig
 from race_energy_orchestrator.data import generate_synthetic_lap
-from race_energy_orchestrator.data import FastF1DataUnavailable
+from race_energy_orchestrator.data import FastF1DataUnavailable, FastF1Timeout
 from race_energy_orchestrator.metrics import metrics_frame
 from race_energy_orchestrator.live import build_live_decision_feed
-from race_energy_orchestrator.model import simulate_strategy
+from race_energy_orchestrator.model import (
+    _deploy_speed_cap,
+    _update_battery_temp,
+    simulate_strategy,
+)
 from race_energy_orchestrator.segmentation import add_track_features
 from race_energy_orchestrator.scenarios import compare_scenarios
 from race_energy_orchestrator.stint import build_stint_plan
@@ -56,6 +63,54 @@ def test_predictive_strategy_reduces_clipping_duration() -> None:
     assert set(predictive["driver_command"].unique()).issubset(
         {"THERMAL PROTECT", "REGEN PRIORITY", "ENERGY HOLD", "DEPLOY NOW"}
     )
+
+
+def test_2026_deploy_taper_caps_high_speed_power() -> None:
+    config = EnergyConfig()
+
+    assert _deploy_speed_cap(250.0, config) == pytest.approx(config.mgu_k_deploy_limit_kw)
+    assert _deploy_speed_cap(config.deploy_taper_start_kmh, config) == pytest.approx(
+        config.mgu_k_deploy_limit_kw
+    )
+    assert _deploy_speed_cap(322.5, config) == pytest.approx(config.mgu_k_deploy_limit_kw * 0.5)
+    assert _deploy_speed_cap(config.deploy_taper_end_kmh, config) == pytest.approx(0.0)
+
+
+def test_lumped_thermal_model_heats_and_cools() -> None:
+    config = EnergyConfig()
+
+    heated = _update_battery_temp(config.initial_battery_temp_c, 350.0, 0.0, 60.0, config)
+    cooled = _update_battery_temp(config.initial_battery_temp_c, 0.0, 0.0, 60.0, config)
+
+    assert heated > config.initial_battery_temp_c
+    assert heated < config.battery_soft_limit_c
+    assert cooled < config.initial_battery_temp_c
+
+
+def test_regen_energy_cap_limits_total_recovery() -> None:
+    config = EnergyConfig(max_regen_energy_mj_per_lap=1.0)
+    trace = simulate_strategy(_synthetic_featured(config), config, "predictive_mpc")
+
+    total_regen_mj = float((trace["regen_kw"] * trace["dt_s"] / 1000.0).sum())
+    assert total_regen_mj <= config.max_regen_energy_mj_per_lap + 1e-6
+    assert bool(trace["regen_limited"].any())
+
+
+def test_speed_limited_rows_are_not_counted_as_clipping() -> None:
+    config = EnergyConfig()
+    trace = simulate_strategy(_synthetic_featured(config), config, "fixed_map")
+
+    speed_limited = trace[trace["speed_limited"]]
+    assert not speed_limited.empty
+    assert not bool(speed_limited["clipping"].any())
+
+
+def test_thermal_stress_reaches_soft_limit() -> None:
+    config = EnergyConfig(initial_battery_temp_c=64.0, ambient_temp_c=34.0)
+    trace = simulate_strategy(_synthetic_featured(config), config, "predictive_mpc")
+
+    assert bool(trace["thermal_limited"].any())
+    assert float(trace["battery_temp_c"].max()) >= config.battery_soft_limit_c
 
 
 def test_thermal_limit_reduces_requested_deploy() -> None:
@@ -184,6 +239,33 @@ def test_stint_plan_builds_bounded_five_lap_energy_budget() -> None:
     assert 55.0 <= plan["summary"]["confidence_pct"] <= 94.0
 
 
+def test_ablation_exposes_fair_baselines() -> None:
+    config = EnergyConfig()
+    comparison = compare_strategies(_synthetic_featured(config), config).set_index("strategy")
+
+    assert set(comparison.index) == {
+        "fixed_map",
+        "fixed_map_fair",
+        "fixed_map_guarded",
+        "predictive_mpc",
+    }
+    assert comparison.loc["fixed_map_fair", "total_regen_mj"] >= comparison.loc["fixed_map", "total_regen_mj"]
+    assert comparison.loc["fixed_map_guarded", "end_soc_mj"] >= config.target_finish_soc_mj - 1e-6
+    assert "lap_gain_vs_fixed_s" in comparison.columns
+    assert "clipping_reduction_vs_fixed_s" in comparison.columns
+
+
+def test_stint_plan_respects_regen_cap() -> None:
+    config = EnergyConfig(max_regen_energy_mj_per_lap=1.0)
+    trace = simulate_strategy(_synthetic_featured(config), config, "predictive_mpc")
+    plan = build_stint_plan(trace, config, current_lap=12, horizon_laps=5, data_source="Synthetic")
+
+    assert all(
+        lap["regen_budget_mj"] <= config.max_regen_energy_mj_per_lap + 1e-6
+        for lap in plan["laps"]
+    )
+
+
 def test_fastapi_decision_contract(monkeypatch) -> None:
     def synthetic_test_loader(year, event, session_name, driver, cache_dir, synthetic_only=False, allow_synthetic_fallback=True):
         try:
@@ -198,6 +280,7 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
     client = TestClient(app)
 
     health = client.get("/api/health")
+    cache_stats = client.get("/api/cache/stats")
     session = client.get("/api/session")
     metrics = client.get("/api/metrics")
     selected = client.get(
@@ -217,6 +300,10 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
     monaco_session = client.get("/api/session", params={"year": 2026, "event": "Monaco"})
     monaco_trace = client.get("/api/trace", params={"year": 2026, "event": "Monaco"})
     monaco_scenarios = client.get("/api/scenarios", params={"year": 2026, "event": "Monaco"})
+    ablation = client.get(
+        "/api/ablation",
+        params={"year": 2026, "event": "Suzuka", "session_name": "Q", "driver": "LEC"},
+    )
     stint_plan = client.get(
         "/api/stint-plan",
         params={"year": 2026, "event": "Suzuka", "session_name": "R", "driver": "VER", "current_lap": 18},
@@ -226,6 +313,8 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
 
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+    assert cache_stats.status_code == 200
+    assert {"hits", "misses", "loads", "entries"}.issubset(cache_stats.json())
     assert session.json()["data_source"] == "Synthetic"
     assert session.json()["event"] == "Suzuka"
     assert session.json()["circuit_label"] == "Suzuka-like synthetic proxy"
@@ -267,6 +356,13 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
     assert monaco_trace.json()["predictive_mpc"][0]["driver_command"]
     assert monaco_scenarios.status_code == 200
     assert len(monaco_scenarios.json()) == 4
+    assert ablation.status_code == 200
+    assert {row["strategy"] for row in ablation.json()["rows"]} == {
+        "fixed_map",
+        "fixed_map_fair",
+        "fixed_map_guarded",
+        "predictive_mpc",
+    }
     assert stint_plan.status_code == 200
     assert stint_plan.json()["current_lap"] == 18
     assert len(stint_plan.json()["laps"]) == 5
@@ -275,6 +371,18 @@ def test_fastapi_decision_contract(monkeypatch) -> None:
     assert {row["strategy"] for row in metrics.json()["rows"]} == {"fixed_map", "predictive_mpc"}
     assert decision.json()["decision"]["command"]
     assert len(decisions.json()) == 3
+
+
+def test_fastf1_load_timeout_is_reported(monkeypatch) -> None:
+    def slow_loader(**kwargs):
+        time.sleep(0.2)
+        raise AssertionError("slow loader should have timed out")
+
+    monkeypatch.setattr(api, "load_lap_data", slow_loader)
+    monkeypatch.setattr(api, "_LOAD_TIMEOUT_S", 0.05)
+
+    with pytest.raises(FastF1Timeout):
+        api._load_lap_data_with_timeout()
 
 
 def test_fastapi_never_returns_synthetic_fallback(monkeypatch) -> None:

@@ -23,6 +23,10 @@ class FastF1DataUnavailable(RuntimeError):
     """Raised when real FastF1 telemetry cannot be loaded."""
 
 
+class FastF1Timeout(FastF1DataUnavailable):
+    """Raised when a FastF1 load exceeds the configured time budget."""
+
+
 def load_lap_data(
     year: int,
     event: int | str,
@@ -64,11 +68,19 @@ def _load_fastf1_lap(
 
     cache_path = Path(cache_dir)
     cache_path.mkdir(parents=True, exist_ok=True)
-    fastf1.Cache.enable_cache(str(cache_path))
+    configure_cache = getattr(fastf1.Cache, "configure", None)
+    if callable(configure_cache):
+        configure_cache(cache_dir=str(cache_path))
+    else:  # FastF1 < 3.9
+        fastf1.Cache.enable_cache(str(cache_path))
 
     session = fastf1.get_session(year, event, session_name)
     session.load(laps=True, telemetry=True, weather=False, messages=False)
-    laps = session.laps.pick_driver(driver.upper())
+    pick_drivers = getattr(session.laps, "pick_drivers", None)
+    if callable(pick_drivers):
+        laps = pick_drivers(driver.upper())
+    else:  # FastF1 < 3.9
+        laps = session.laps.pick_driver(driver.upper())
     if laps.empty:
         raise ValueError(f"No laps found for driver {driver!r}.")
 

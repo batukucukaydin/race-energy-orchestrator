@@ -1,18 +1,27 @@
 from __future__ import annotations
 
+import logging
+import os
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import plotly
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import calendar
+from .ablation import compare_strategies
 from .config import EnergyConfig, SUPPORTED_YEAR
-from .data import FastF1DataUnavailable, load_lap_data
+from .data import FastF1DataUnavailable, FastF1Timeout, LapData, load_lap_data
 from .live import build_live_decision_feed
 from .metrics import metrics_frame
 from .model import simulate_strategy
@@ -116,11 +125,27 @@ class StintPlanResponse(BaseModel):
 _SESSION_FAILURE_TTL_S = 30
 _SESSION_CACHE = SessionCache(
     failure_ttl_s=_SESSION_FAILURE_TTL_S,
-    cache_error=lambda error: isinstance(error, HTTPException) and error.status_code == 503,
+    cache_error=lambda error: isinstance(error, HTTPException) and error.status_code in {503, 504},
 )
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_WEB_ROOT = _PROJECT_ROOT / "web"
+_WEB_ROOT = Path(os.environ.get("REO_WEB_ROOT") or (Path(__file__).resolve().parent / "web"))
 _PLOTLY_BUNDLE = Path(plotly.__file__).resolve().parent / "package_data" / "plotly.min.js"
+_LOG_LEVEL = os.environ.get("REO_LOG_LEVEL", "INFO").upper()
+_LOAD_TIMEOUT_S = float(os.environ.get("REO_LOAD_TIMEOUT_S", "45"))
+_FASTF1_CACHE_DIR = os.environ.get("REO_FASTF1_CACHE", "work/fastf1-cache")
+_CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "REO_CORS_ORIGINS",
+        "http://localhost:8000,http://127.0.0.1:8000,http://localhost:8001,http://127.0.0.1:8001",
+    ).split(",")
+    if origin.strip()
+]
+logger = logging.getLogger("race_energy_orchestrator.api")
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=_LOG_LEVEL,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
 
 
 def create_app() -> FastAPI:
@@ -129,17 +154,48 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="Decision API for predictive hybrid race energy orchestration.",
     )
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
+        allow_origins=_CORS_ORIGINS,
         allow_credentials=False,
         allow_methods=["GET"],
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def log_requests(request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception(
+                "request_id=%s method=%s path=%s failed",
+                request_id,
+                request.method,
+                request.url.path,
+            )
+            raise
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "request_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+            request_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
+
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(status="ok", service="race-energy-orchestrator", data_source="FastF1")
+
+    @app.get("/api/cache/stats")
+    def cache_stats() -> dict[str, int | float]:
+        return _SESSION_CACHE.stats()
 
     @app.get("/assets/plotly.min.js", include_in_schema=False)
     def plotly_bundle() -> FileResponse:
@@ -253,10 +309,21 @@ def create_app() -> FastAPI:
         driver: str = Query(default="LEC", min_length=2, max_length=4),
     ) -> ExplorerResponse:
         session = _session(year, event, session_name, driver)
-        rows = []
+        rows: list[dict[str, float | str | bool]] = []
         for strategy, key in (("fixed_map", "fixed"), ("predictive_mpc", "predictive")):
             rows.extend(_explorer_record(row, strategy) for _, row in session[key].iterrows())
         return ExplorerResponse(rows=rows)
+
+    @app.get("/api/ablation", response_model=MetricsResponse)
+    def ablation(
+        year: int = Query(default=SUPPORTED_YEAR, ge=SUPPORTED_YEAR, le=SUPPORTED_YEAR),
+        event: str = Query(default="Suzuka", min_length=2, max_length=80),
+        session_name: str = Query(default="Q", min_length=1, max_length=20),
+        driver: str = Query(default="LEC", min_length=2, max_length=4),
+    ) -> MetricsResponse:
+        session = _session(year, event, session_name, driver)
+        comparison = compare_strategies(session["featured"], session["config"])
+        return MetricsResponse(rows=[_json_record(row) for row in comparison.to_dict(orient="records")])
 
     @app.get("/api/scenarios")
     def scenarios(
@@ -312,7 +379,23 @@ def _resolve_selection(year: int, event: str, session_name: str) -> tuple[calend
     return event_info, session_code
 
 
-def _build_session(year: int, event: str, session_name: str, driver: str) -> dict[str, object]:
+def _load_lap_data_with_timeout(**kwargs) -> LapData:
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="reo-fastf1")
+    future = pool.submit(load_lap_data, **kwargs)
+    try:
+        return future.result(timeout=_LOAD_TIMEOUT_S)
+    except FuturesTimeoutError as exc:
+        future.cancel()
+        raise FastF1Timeout(
+            f"FastF1 load timed out after {_LOAD_TIMEOUT_S:.0f} seconds."
+        ) from exc
+    finally:
+        # A timed-out worker may still be finishing a blocking FastF1 call.
+        # Do not make the request wait for it again during shutdown.
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _build_session(year: int, event: str, session_name: str, driver: str) -> dict[str, Any]:
     event_info, session_code = _resolve_selection(year, event, session_name)
     session_info = event_info.session(session_code)
     if not session_info.available():
@@ -326,15 +409,21 @@ def _build_session(year: int, event: str, session_name: str, driver: str) -> dic
 
     config = EnergyConfig()
     try:
-        lap_data = load_lap_data(
+        lap_data = _load_lap_data_with_timeout(
             year=year,
             event=event_info.round_number,
             session_name=session_code,
             driver=driver,
-            cache_dir="work/fastf1-cache",
+            cache_dir=_FASTF1_CACHE_DIR,
             synthetic_only=False,
             allow_synthetic_fallback=False,
         )
+    except FastF1Timeout as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=f"{event_info.label} {session_code}: {exc}",
+            headers={"Retry-After": str(_SESSION_FAILURE_TTL_S)},
+        ) from exc
     except FastF1DataUnavailable as exc:
         raise HTTPException(
             status_code=503,
@@ -349,6 +438,7 @@ def _build_session(year: int, event: str, session_name: str, driver: str) -> dic
     return {
         "config": config,
         "lap_data": lap_data,
+        "featured": featured,
         "fixed": fixed,
         "predictive": predictive,
         "metrics": metrics,
@@ -367,7 +457,7 @@ def _build_session(year: int, event: str, session_name: str, driver: str) -> dic
     }
 
 
-def _session(year: int = SUPPORTED_YEAR, event: str = "Suzuka", session_name: str = "Q", driver: str = "LEC") -> dict[str, object]:
+def _session(year: int = SUPPORTED_YEAR, event: str = "Suzuka", session_name: str = "Q", driver: str = "LEC") -> dict[str, Any]:
     event_info, session_code = _resolve_selection(year, event, session_name)
     key = (year, event_info.key, session_code, driver.strip().upper())
     return _SESSION_CACHE.get(key, lambda: _build_session(*key))
@@ -431,6 +521,8 @@ def _explorer_record(row: pd.Series, strategy: str) -> dict[str, float | str | b
         "clipping_risk": float(row["clipping_risk"]),
         "clipping": bool(row["clipping"]),
         "thermal_limited": bool(row["thermal_limited"]),
+        "speed_limited": bool(row["speed_limited"]),
+        "regen_limited": bool(row["regen_limited"]),
     }
 
 
