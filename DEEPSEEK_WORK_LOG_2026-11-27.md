@@ -22,6 +22,18 @@
 
 ---
 
+## 2026-12-05 15:34 +03 — Branch, Commit ve Push
+
+- **Branch:** `feature/faz2-thermal-ablation`
+- **Commit:** `bde4c23 Faz 2: physical thermal model, 2026 limits, fair ablation`
+- **Push:** `origin/feature/faz2-thermal-ablation` başarılı.
+- **PR linki:** https://github.com/batukucukaydin/race-energy-orchestrator/pull/new/feature/faz2-thermal-ablation
+- **Test:** Python 3.10 ile **39/39**; ruff/mypy temiz.
+- **Çalışma ağacı:** commit sonrası temiz.
+- **Sıradaki adım:** Aynı branch’te oracle/DP üst sınırı ve fizik tabanlı tur süresi.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
