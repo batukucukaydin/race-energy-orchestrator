@@ -11,13 +11,14 @@ from race_energy_orchestrator.cli import main
 from race_energy_orchestrator.config import EnergyConfig
 from race_energy_orchestrator.data import generate_synthetic_lap
 from race_energy_orchestrator.data import FastF1DataUnavailable, FastF1Timeout
-from race_energy_orchestrator.metrics import metrics_frame
+from race_energy_orchestrator.metrics import compute_metrics, metrics_frame
 from race_energy_orchestrator.live import build_live_decision_feed
 from race_energy_orchestrator.model import (
     _deploy_speed_cap,
     _update_battery_temp,
     simulate_strategy,
 )
+from race_energy_orchestrator.physics import physics_time_delta_s
 from race_energy_orchestrator.segmentation import add_track_features
 from race_energy_orchestrator.scenarios import compare_scenarios
 from race_energy_orchestrator.stint import build_stint_plan
@@ -103,6 +104,28 @@ def test_speed_limited_rows_are_not_counted_as_clipping() -> None:
     speed_limited = trace[trace["speed_limited"]]
     assert not speed_limited.empty
     assert not bool(speed_limited["clipping"].any())
+
+
+def test_physics_delta_is_zero_without_deploy() -> None:
+    config = EnergyConfig()
+    featured = _synthetic_featured(config)
+    featured["deploy_kw"] = 0.0
+    featured["requested_deploy_kw"] = 0.0
+
+    delta = physics_time_delta_s(featured, config)
+    assert (delta == 0.0).all()
+
+
+def test_physics_model_produces_lap_time_gain() -> None:
+    config = EnergyConfig()
+    trace = simulate_strategy(_synthetic_featured(config), config, "predictive_mpc")
+    delta = physics_time_delta_s(trace, config)
+    metrics = compute_metrics(trace, config)
+
+    assert float(delta.sum()) < 0.0
+    assert metrics["lap_time_physics_s"] < metrics["base_lap_time_s"]
+    assert metrics["physics_gain_s"] > 0.0
+    assert metrics["physics_requested_gain_s"] >= metrics["physics_gain_s"]
 
 
 def test_thermal_stress_reaches_soft_limit() -> None:

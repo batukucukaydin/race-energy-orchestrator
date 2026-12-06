@@ -72,6 +72,39 @@
 
 ---
 
+## 2026-12-06 16:39 +03 — Physics-Informed Lap Time
+
+- **Branch:** `feature/faz2-physics-laptime`
+- **Yeni modül:** `physics.py`
+- **Yaklaşım:** Point-mass, aynı mesafe üzerinde yerel delta-time modeli.
+  - 768 kg vehicle mass
+  - 1.00 m² drag area
+  - 0.015 rolling resistance
+  - 1.60 traction coefficient
+- **Yeni metrikler:**
+  - `lap_time_physics_s`
+  - `physics_gain_s`
+  - `physics_requested_gain_s`
+  - `physics_constraint_loss_s`
+- **Ablation:** proxy ve physics metriği birlikte dönüyor.
+- **Test:** 41/41 (Python 3.12, `/tmp/reo-venv`); ruff/mypy temiz (20 dosya).
+
+Gerçek telemetri:
+
+| Durum | Guarded physics | Predictive physics | Oracle physics |
+|---|---:|---:|---:|
+| Suzuka Q | 88.808 | **88.480** | 88.961 |
+| Monaco Q | 71.313 | **70.445** | 71.634 |
+| Melbourne R | 81.466 | **81.216** | 81.842 |
+
+**Kritik bulgu:** Proxy-optimal oracle, fizik metriğinde predictive’in gerisinde kalıyor. Yani iki metrik aynı yönü göstermiyor:
+- Proxy: guarded ≥ predictive; oracle en iyi.
+- Physics: predictive > guarded > oracle.
+
+Bu, oracle’ın hâlâ **proxy objective** ile çözüldüğünü ve fizik modelinin oracle’a dahil edilmediğini gösteriyor. Sıradaki adım: oracle objective’ini physics metriğine bağlamak veya tam lap simülasyonu.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.

@@ -118,7 +118,11 @@ The fixed map requests power according to the current segment, throttle, braking
 
 The controller currently uses **rule-based look-ahead budgeting**. Its internal identifier is `predictive_mpc`; it does not solve a numerical model predictive control optimization problem. The `/api/ablation` endpoint compares it with a fair fixed map that uses the same regen policy, a finish-reserve-guarded fixed map, and a perfect-foresight oracle that allocates energy to the highest-value samples. The oracle is a benchmark, not a deployable controller.
 
-The battery model limits actual deployment and regeneration according to available energy, capacity, efficiency, temperature, the 2026 deployment taper, and the per-lap recovery cap. The decision feed converts the resulting trace into four operator commands:
+The battery model limits actual deployment and regeneration according to available energy, capacity, efficiency, temperature, the 2026 deployment taper, and the per-lap recovery cap.
+
+A second, physics-informed lap-time estimate adds the available MGU-K force to the measured speed trace, caps it by traction, and compares the time needed to cover the same distance. It is a local point-mass delta model, not a full lap re-simulation. Metrics expose both the legacy proxy (`lap_time_proxy_s`) and the physics-informed estimate (`lap_time_physics_s`); the ablation reports both so disagreements remain visible.
+
+The decision feed converts the resulting trace into four operator commands:
 
 | Command | Meaning |
 | --- | --- |
@@ -146,6 +150,10 @@ The defaults below describe the project's **2026-style simulation profile**, rat
 | Regen energy cap | 8.5 MJ/lap | Maximum modeled recovery per lap. |
 | Battery heat capacity / cooling | 45 kJ/°C / 0.30 kW/°C | Lumped thermal model. |
 | Deploy / regen heat fraction | 2.5% / 3.0% | Electrical losses converted to pack heat. |
+| Vehicle mass | 768 kg | Point-mass lap-time delta. |
+| Drag area | 1.00 m² | Aerodynamic drag estimate. |
+| Rolling resistance | 0.015 | Rolling-force coefficient. |
+| Traction coefficient | 1.60 | Deploy force cap. |
 | Look-ahead horizon | 30 s | Upcoming straight demand considered by the controller. |
 | Operator deploy threshold | 200 kW | Threshold for the deployment command. |
 

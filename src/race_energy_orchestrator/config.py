@@ -59,6 +59,14 @@ class EnergyConfig:
     regen_time_loss_s_per_mj: float = 0.018
     thermal_time_loss_s_per_s: float = 0.002
 
+    # Point-mass parameters for the physics-informed lap-time delta.
+    vehicle_mass_kg: float = 768.0
+    air_density_kg_m3: float = 1.225
+    drag_area_m2: float = 1.00
+    rolling_resistance: float = 0.015
+    traction_coefficient: float = 1.60
+    gravity_m_s2: float = 9.81
+
     reference_links: tuple[str, str] = (
         "https://www.fia.com/regulation/category/110",
         "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_c_technical_-_iss_18_-_2026-05-07.pdf",
