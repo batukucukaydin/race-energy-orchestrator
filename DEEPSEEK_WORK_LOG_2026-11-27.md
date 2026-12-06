@@ -105,6 +105,20 @@ Bu, oracle’ın hâlâ **proxy objective** ile çözüldüğünü ve fizik mode
 
 ---
 
+## 2026-12-06 16:42 +03 — PR #2 Merged
+
+- **PR:** #2 `Faz 2: physics-informed lap-time delta metric`
+- **URL:** https://github.com/batukucukaydin/race-energy-orchestrator/pull/2
+- **CI:** `test (3.12)` ve `test (3.13)` **passed**.
+- **Merge:** squash merge; merge commit `f681e0f`.
+- **Local main:** `origin/main` ile güncellendi.
+- **Feature branch:** `feature/faz2-physics-laptime` korunuyor.
+- **Test:** 41/41; ruff/mypy temiz (20 kaynak dosya).
+- **Kritik bulgu:** Proxy-optimal oracle, fizik metriğinde predictive’in gerisinde. Proxy ve physics aynı yönü göstermiyor.
+- **Sıradaki adım:** Oracle objective’ini physics’e bağlamak veya tam lap simülasyonu; ardından MGU-K Override ve validation/Monte Carlo.
+
+---
+
 ## 0. Kısa Özet
 
 Bu dosya, DeepSeek’in bu proje üzerinde yaptığı **analiz**, **test çalıştırmaları**, **gerçek telemetri incelemeleri**, **doğrulama adımları** ve kullanıcı onayıyla uygulanan **Faz 0 geliştirmelerini** tarih/saat sırasıyla kaydeder.
