@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .config import EnergyConfig
+from .physics import physics_time_delta_s
 
 
 def compute_metrics(trace: pd.DataFrame, config: EnergyConfig) -> dict[str, float | str]:
@@ -38,10 +39,26 @@ def compute_metrics(trace: pd.DataFrame, config: EnergyConfig) -> dict[str, floa
     clipping_control_score = max(0.0, 100.0 - clipping_duration_s * 2.5 - thermal_limited_duration_s * 1.2)
 
     lap_time_proxy_s = base_lap_time - deploy_gain_s + regen_loss_s + clipping_loss_s + thermal_loss_s
+    physics_delta_s = physics_time_delta_s(trace, config)
+    physics_gain_s = -float(physics_delta_s.sum())
+    if "requested_deploy_kw" in trace.columns:
+        requested_physics_delta_s = physics_time_delta_s(
+            trace,
+            config,
+            deploy_column="requested_deploy_kw",
+        )
+        physics_requested_gain_s = -float(requested_physics_delta_s.sum())
+    else:
+        physics_requested_gain_s = physics_gain_s
+    physics_lap_time_s = base_lap_time - physics_gain_s
     return {
         "strategy": str(trace["strategy"].iloc[0]),
         "base_lap_time_s": base_lap_time,
         "lap_time_proxy_s": lap_time_proxy_s,
+        "lap_time_physics_s": physics_lap_time_s,
+        "physics_gain_s": physics_gain_s,
+        "physics_requested_gain_s": physics_requested_gain_s,
+        "physics_constraint_loss_s": max(0.0, physics_requested_gain_s - physics_gain_s),
         "deploy_gain_s": deploy_gain_s,
         "regen_loss_s": regen_loss_s,
         "clipping_duration_s": clipping_duration_s,

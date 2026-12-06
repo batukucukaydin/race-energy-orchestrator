@@ -31,9 +31,11 @@ def compare_strategies(frame: pd.DataFrame, config: EnergyConfig) -> pd.DataFram
     baseline = metrics.loc[metrics["strategy"] == "fixed_map"]
     if not baseline.empty:
         fixed_lap = float(baseline["lap_time_proxy_s"].iloc[0])
+        fixed_physics = float(baseline["lap_time_physics_s"].iloc[0])
         fixed_clip = float(baseline["clipping_duration_s"].iloc[0])
         fixed_regen = float(baseline["total_regen_mj"].iloc[0])
         metrics["lap_gain_vs_fixed_s"] = fixed_lap - metrics["lap_time_proxy_s"]
+        metrics["physics_lap_gain_vs_fixed_s"] = fixed_physics - metrics["lap_time_physics_s"]
         metrics["clipping_reduction_vs_fixed_s"] = fixed_clip - metrics["clipping_duration_s"]
         metrics["regen_delta_vs_fixed_mj"] = metrics["total_regen_mj"] - fixed_regen
 
